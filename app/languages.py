@@ -116,6 +116,8 @@ def online_plan(o, model, address, code, file):
     first = service(codes[0], c)
     if models.shared(o) and not model:  # said outright, or it would quietly be the first language's, now or later
         model = o.model or (first is o and whisper.get("remote_model")) or ""
+        if not model:
+            raise ValueError(tr("Write the name of your server's model too"))
     command = cleanup(code) if tidies(code, c) else None
     # Said outright too, so the first language's Whisper stays on this computer.
     stay = [("whisper.mode", "local")] if models.shared(o) and "mode" not in whisper and "backend" not in whisper else []
@@ -272,7 +274,11 @@ def choose(first, second, chosen, done):
         ok, message = models._apply(changes, False)
         if ok:
             if store.rests():
-                note_rests(changes, c)
+                try:
+                    note_rests(changes, c)
+                except OSError as e:
+                    models.put_back(before)
+                    return False, str(e)[:140]
             now = store.language()
             if not store.set_languages([first] + ([second] if second else []), now if now in (first, second) else first):
                 models.put_back(before)

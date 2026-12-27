@@ -248,13 +248,23 @@ def talk(action):
     return ["record", action, *([] if language() == pair()[0] else ["--profile", profile(language())])]
 
 
+def destination(code):
+    """Where the sound of a language goes, as one word: "@en here", or the service. A recording goes only where its person knew it would."""
+    c = config()
+    whisper, engine = c.get("whisper", {}), c.get("engine", "whisper") if code == pair()[0] else c.get("profiles", {}).get(profile(code), {}).get("engine")
+    if engine == "remote" or code == pair()[0] and engine == "whisper" and whisper.get("mode") == "remote":
+        return f"@{code} {whisper.get('remote_provider')} {whisper.get('remote_endpoint')}"
+    return f"@{code} {engine if engine in ONLINE else 'here'}"
+
+
 def engine_words():
-    """What `voxtype transcribe` needs to use the model of the language that is on: it knows no profiles."""
+    """What models.transcribe() needs to use the model of the language that is on: first where it goes, then the words for Voxtype, which knows no profiles there."""
+    where = destination(language())
     p = config().get("profiles", {}).get(profile(language()), {}) if language() != pair()[0] else {}
     if p.get("engine") in ("remote", *ONLINE):
-        return ["--profile", profile(language())]  # models.transcribe() knows what to do with it
+        return [where, "--profile", profile(language())]  # models.transcribe() knows what to do with it
     here = ["--whisper-mode", "local"] if p.get("engine") == "whisper" else []  # or it goes where the first language's Whisper is
-    return here + [w for key in ("engine", "model", "language") if p.get(key) for w in (f"--{key}", p[key])]
+    return [where, *here] + [w for key in ("engine", "model", "language") if p.get(key) for w in (f"--{key}", p[key])]
 
 
 def set_languages(codes, now):

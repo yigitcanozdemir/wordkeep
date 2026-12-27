@@ -244,6 +244,11 @@ def _reason(text):
 
 def transcribe(sound, engine, patience=60):
     """What the speech model writes for a sound file. engine: store.engine_words() of the language it is in."""
+    engine = list(engine)
+    if engine and engine[0].startswith("@"):
+        where = engine.pop(0)
+        if store.destination(where[1:].split()[0]) != where:  # another service was chosen after this was said
+            raise RuntimeError(tr("The settings changed meanwhile. Please try again"))
     with tempfile.TemporaryDirectory(prefix="wordkeep-") as folder:
         if engine[:1] == ["--profile"]:  # a service for the second language: the command knows no profiles, so it gets settings of its own
             copy = Path(folder) / "config.toml"
