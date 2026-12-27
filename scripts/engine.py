@@ -233,6 +233,32 @@ def tests(home, run, wav, address):
     ok, why = models._apply([("engine", "cohere"), ("cohere.model", "missing.gguf")], False)
     check("goes back when a model does not start", not ok and conf.read_text() == before and store.state() == "idle", why)
 
+    # the models on another disk. The folder so far is a link to the person's own models, so this uses a new one:
+    # there the model has a second name, and taking that away again never touches the file itself
+    import place
+    link, own_file = home / ".local/share/voxtype/models", m.file.resolve()
+    side = Path(tempfile.mkdtemp(prefix=".wordkeep-engine-", dir=own_file.parent.parent))
+    try:
+        link.unlink()
+        link.mkdir()
+        try:
+            (side / "first").mkdir()
+            os.link(own_file, side / "first" / m.file.name)
+            link.rmdir()
+            link.symlink_to(side / "first")
+            models._apply([("engine", m.engine), (f"{m.engine}.model", m.name), ("whisper.mode", "local")], False)
+            (side / "second").mkdir()
+            t = time.monotonic()
+            ok, why = place.move(side / "second", lambda _part: None)
+            text = dictate(wav, 11)[1]
+            check("moves the models and still hears the words", ok and place.now()[0] == side / "second" / place.NAME / "speech" and right(text, SAID) > .9
+                  and not (side / "first").exists(), why or f"{time.monotonic() - t:.1f} s with a dictation")
+        except OSError as e:
+            check("moves the models and still hears the words", False, str(e))
+    finally:
+        shutil.rmtree(side)
+    check("leaves the person's own models alone", own_file.exists() and own_file.stat().st_size == m.size)
+
 
 if __name__ == "__main__":
     sys.exit(main())

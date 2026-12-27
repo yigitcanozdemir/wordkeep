@@ -1,10 +1,13 @@
 """Models: what turns the voice into text, on this computer or online, and what tidies it."""
+import os
+
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk, Pango  # noqa: E402
+from gi.repository import GLib, Gtk, Pango  # noqa: E402
 
 import languages  # noqa: E402
 import models  # noqa: E402
+import place  # noqa: E402
 from words import tr  # noqa: E402
 import store  # noqa: E402
 import tidy  # noqa: E402
@@ -17,7 +20,7 @@ class ModelsPage(Gtk.Box):
 
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
-        self.win, self.pc, self.busy, self.ollama, self.memory = win, None, None, [], None
+        self.win, self.pc, self.busy, self.ollama, self.memory, self.all, self.moving = win, None, None, [], None, False, None
         self.tabs = Tabs([(key, tr(text), icon) for key, text, icon in self.TABS], lambda _key: self.draw())
         self.body = box(vertical=True)
         self.append(label(tr("Models"), "h1"))
@@ -84,7 +87,57 @@ class ModelsPage(Gtk.Box):
         self.body.append(self.hero(kind, now))
         code = store.language()
         best = self.pc and languages.best(code, self.pc)
-        self.grid(self.local(m, now, m is best) for m in sorted(languages.speakers(code), key=lambda m: m is not best))
+        every = sorted(languages.speakers(code), key=lambda m: m is not best)
+        # The best one, what is here already, and enough others for a choice. The rest on request.
+        first = [m for m in every if m in (best, now) or m.installed or models.begun(m) or m.name in models.Download.active]
+        first += [m for m in every if m not in first][:max(0, 4 - len(first))]
+        shown = every if self.all or len(every) - len(first) < 2 else [m for m in every if m in first]
+        self.grid(self.local(m, now, m is best) for m in shown)
+        if len(shown) < len(every):
+            self.body.append(box(button(tr("More models"), self.show_all, "btn"), margin_top=12))
+        self.folder()
+
+    def show_all(self):
+        self.all = True
+        self.draw()
+
+    def folder(self):
+        """Where the models are kept, and the way to another disk."""
+        at, free = place.now()
+        text = tr("Moving, {part}%", part=int(self.moving * 100)) if self.moving is not None else place.short(at)
+        self.where = label(text, "sub", "small", ellipsize=Pango.EllipsizeMode.MIDDLE, tooltip_text=str(at))
+        note = tr("The disk with your models is not connected") if free is None else tr("{size} free", size=models.size(free))
+        texts = box(box(label(tr("Models folder"), "strong"), info(tr("Models are large. They can be on another disk, as long as it is connected when you log in.")), gap=4), self.where, vertical=True, gap=2, hexpand=True)
+        move = button(tr("Move"), self.pick_folder, "btn")
+        move.set_sensitive(not self.busy and free is not None)
+        for w in (note := label(note, "sub", "small"), move):
+            w.set_valign(Gtk.Align.CENTER)
+        self.body.append(box(Icon("disk", 22), texts, note, move, gap=14, classes=("setrow", "first"), margin_top=24))
+
+    def pick_folder(self):
+        def picked(dialog, result):
+            try:
+                target = dialog.select_folder_finish(result).get_path()
+            except GLib.Error:
+                return  # closed without a choice
+            if not target or not os.access(target, os.W_OK):
+                self.win.say(tr("Wordkeep cannot write there"))
+                return
+            self.moving = 0.0
+            self.wait("folder")
+
+            def tell(part):
+                if part - self.moving > .01:
+                    self.moving = part
+                    GLib.idle_add(lambda: self.where.set_text(tr("Moving, {part}%", part=int(part * 100))) and False)
+
+            def done(ok, message):
+                self.busy = self.moving = None
+                self.draw()
+                self.win.show_model()
+                self.win.say(tr("Your models have moved") if ok else message)
+            models.background(lambda: place.move(target, tell), done)
+        Gtk.FileDialog(title=tr("Where to keep the models")).select_folder(self.win, None, picked)
 
     def hero(self, kind, now):
         """The model in use on the machine it runs on, and how much of the memory that takes."""
@@ -234,22 +287,27 @@ class ModelsPage(Gtk.Box):
 
         def pick(logo, title, facts, mine, choice, tip):
             return self.cell(logo, title, facts, self.chosen() if mine else self.sign("ring"), None if mine else lambda _b: use(choice, title), tr("In use") if mine else tip)
-        cells = [pick(Icon("broom", 24), tr("Simple rules"), [self.fact("bolt", tr("Instant"))], kind == "rules", {"kind": "rules"}, tr("No model. Fixes the names you taught it"))]
+        self.grid([pick(Icon("broom", 24), tr("Simple rules"), [self.fact("bolt", tr("Instant"))], kind == "rules", {"kind": "rules"}, tr("No model. Fixes the names you taught it")), self.online_tidy(kind == "online", t)])
         best = self.pc and tidy.best(self.pc)
-        cells += [self.own(m, kind == "own" and t["model"] == m.name, m is best) for m in tidy.MODELS]
-        found = self.ollama or ([(t["model"], 0)] if kind == "ollama" else [])
+        self.body.append(label(tr("Wordkeep runs these"), "h2", margin_top=26))
+        self.grid(self.own(m, kind == "own" and t["model"] == m.name, m is best) for m in tidy.MODELS)
+        found, cells = self.ollama or ([(t["model"], 0)] if kind == "ollama" else []), []
         for name, size in found:
             title = name.removesuffix(":latest")
             logo = next((k for k in ("qwen", "mistral", "cohere") if name.startswith(k)), "ollama")
-            facts = [self.fact("disk", models.size(size)), label("Ollama", "sub", "small")] if size else [label(tr("Ollama is not running"), "sub", "small")]
+            facts = [self.fact("disk", models.size(size)), ] if size else [label(tr("Ollama is not running"), "sub", "small")]
             cells.append(pick(Logo(logo, title), title, facts, kind == "ollama" and t["model"] == name, {"kind": "ollama", "model": name}, tr("On this computer, with Ollama")))
-        mine = kind == "online"
+        if cells:
+            self.body.append(box(label(tr("From your Ollama"), "h2"), info(tr("Ollama is another program for running models. These are in it already, and it keeps them in its own folder.")), gap=4, margin_top=26))
+            self.grid(cells)
+        self.folder()
+
+    def online_tidy(self, mine, t):
         state = Gtk.Spinner(spinning=True) if self.busy == "tidy" else self.chosen() if mine else self.sign("key")
         service = next((o.title for o in models.ONLINE if o.id == t.get("service")), "")
-        cells.append(self.cell(Logo(t["service"], service) if mine else Icon("globe", 24), t["model"] if mine else tr("Online"), [
+        return self.cell(Logo(t["service"], service) if mine else Icon("globe", 24), t["model"] if mine else tr("Online"), [
             label(service if mine else tr("Your text is sent there"), "sub", "small", ellipsize=Pango.EllipsizeMode.END, max_width_chars=22)], state,
-            lambda b: self.busy or self.tidy_form(b, t), tr("In use. Change it") if mine else tr("Groq, OpenAI, Mistral or Together AI, with your own key")))
-        self.grid(cells)
+            lambda b: self.busy or self.tidy_form(b, t), tr("In use. Change it") if mine else tr("Groq, OpenAI, Mistral or Together AI, with your own key"))
 
     def own(self, m, mine, best):
         """A clean-up model Wordkeep runs itself."""
