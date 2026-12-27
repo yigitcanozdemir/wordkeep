@@ -92,6 +92,9 @@ class Languages(Gtk.Box):
 
     def apply(self):
         """Downloads what is missing, one after the other, then puts the languages in use."""
+        if models.moving:
+            self.applied(False, tr("Wait until the models have moved"))
+            return
         self.busy = True
         self.draw()
         missing = next((m for m in self.chosen.values() if m and not m.installed), None)

@@ -18,7 +18,8 @@ import models
 import store
 from words import tr
 
-DATA = store.HOME / ".local/share/wordkeep"
+DATA = store.HOME / ".local/share/wordkeep-models"  # not "wordkeep": that name may be the app itself, when it runs from its source
+FILES = DATA / "models"
 SOCKET = Path(GLib.get_user_runtime_dir()) / "wordkeep/tidy.sock"
 SERVICE = "wordkeep-tidy"
 UNIT = store.HOME / f".config/systemd/user/{SERVICE}.service"
@@ -41,7 +42,7 @@ class Model(File):
     def __init__(self, title, about, logo, judges, repo, version, name, size, sha256):
         super().__init__(f"https://huggingface.co/{repo}/resolve/{version}/{name}", size, sha256)
         self.title, self.about, self.logo, self.judges, self.name = title, about, logo, judges.split(), name
-        self.file = DATA / "models" / name
+        self.file = FILES / name
         self.part = self.file.with_name(name + ".part")
 
     @property
@@ -166,7 +167,7 @@ class Download:
 
 
 def remove(m):
-    if models.tidy().get("model") == m.name:
+    if models.moving or models.tidy().get("model") == m.name:
         return False
     for f in (m.file, m.part):
         f.unlink(missing_ok=True)
