@@ -41,6 +41,20 @@ def best(code, pc):
     return next((m for engine in order for m in sorted(fits, key=lambda m: m.size, reverse=strong and engine == "gguf") if m.engine == engine), None)
 
 
+def picks(codes, before, now, pc):
+    """{code: model} for the languages chosen in Settings. before: (codes, {code: model}) as saved.
+    A language that was at hand keeps its model. None is an online service or a model of the person's own, which only the first language can have."""
+    old, saved = before
+    if list(codes) == list(old):
+        return dict(saved)
+    return {code: saved.get(code) or (None if code == codes[0] == old[0] else now.get(code) or (pc and best(code, pc))) for code in codes if code}
+
+
+def ready(code):
+    """The best model for a language among those that are here already, or None."""
+    return max((m for m in speakers(code) if m.installed), key=lambda m: m.size, default=None)
+
+
 def model(code, c=None):
     """The model a language uses now, or None."""
     c = c if c is not None else store.config()

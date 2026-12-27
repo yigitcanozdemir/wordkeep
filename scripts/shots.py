@@ -213,7 +213,8 @@ def window():
         app.win.models_page.get_ancestor(Gtk.ScrolledWindow).get_vadjustment().set_value(0)
 
     def second():
-        """A second language that still needs its model."""
+        """A second language that still needs its model, though another one here speaks it."""
+        (HOME / ".local/share/voxtype/models/ggml-small.bin").touch()
         app.win.go("settings")
         tab(sets(), "Languages")
         page = app.win.settings_body.get_first_child()

@@ -63,6 +63,22 @@ class Models(Base):
         apply.assert_not_called()
         self.assertEqual(said, [(False, "Cohere 2.0 does not speak Turkish")])
 
+    def test_a_language_picked_again_keeps_its_model(self):
+        mine = next(m for m in models.LOCAL if m.name == "large-v3-turbo")
+        before = (["en", "tr"], {"en": None, "tr": QWEN})  # English online
+        away = languages.picks(["en", "de"], before, before[1], BIG)
+        self.assertEqual(away, {"en": None, "de": languages.best("de", BIG)})
+        self.assertEqual(languages.picks(["en", "tr"], before, away, BIG), before[1])
+        self.assertEqual(languages.picks(["fr", "en"], before, away, BIG)["en"], COHERE)  # an online service is only for the first
+        self.assertEqual(languages.picks(["en", "tr"], (["en", "tr"], {"en": COHERE, "tr": None}), {}, BIG)["tr"], None)  # untouched, whatever it is
+        self.assertEqual(languages.picks(["en", None], (["en", None], {"en": mine}), {}, None), {"en": mine})
+
+    def test_what_is_here_can_be_used_without_a_download(self):
+        with mock.patch.object(type(QWEN), "installed", property(lambda m: m in (QWEN, COHERE))):
+            self.assertIs(languages.ready("tr"), QWEN)
+        with mock.patch.object(type(QWEN), "installed", property(lambda m: False)):
+            self.assertIsNone(languages.ready("tr"))
+
     def test_a_model_for_the_language_that_is_not_on(self):
         """Whichever is on, the other one keeps its model, and nothing swaps."""
         turbo, asked = next(m for m in models.LOCAL if m.name == "large-v3-turbo"), []

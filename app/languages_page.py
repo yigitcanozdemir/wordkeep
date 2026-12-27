@@ -26,9 +26,7 @@ class Languages(Gtk.Box):
             return True, ""
 
         def known(*_):
-            for code in self.codes:
-                if code and not self.chosen.get(code) and code not in store.pair():  # chosen before the computer was known
-                    self.chosen[code] = languages.best(code, self.pc)
+            self.chosen = languages.picks(self.codes, self.before, self.chosen, self.pc)  # one can be chosen before the computer was known
             self.draw()
         models.background(look, known)
 
@@ -71,18 +69,25 @@ class Languages(Gtk.Box):
             self.row(Icon("keyboard", 22), tr("Swap the language"), keys, about=tr("Your talking keys stay the same"))
         self.status, self.line = label("", "sub", "small", wrap=True), box()
         self.save = button(tr("Use them") if self.codes[1] else tr("Use it"), self.apply, "btn", "solid")
-        self.append(box(self.status, self.line, box(self.save), vertical=True, gap=10, margin_top=20))
+        ends = box(self.save, gap=8)
+        self.append(box(self.status, self.line, ends, vertical=True, gap=10, margin_top=20))
         self.save.set_visible((self.codes, self.chosen) != self.before and not self.busy)
-        new = [m for code, m in self.chosen.items() if m and not m.installed]
+        new = {code: m for code, m in self.chosen.items() if m and not m.installed}
         if new and self.save.get_visible():
-            self.status.set_text(tr("Downloads {models}", models=", ".join(f"{m.title} ({models.size(m.size)})" for m in dict.fromkeys(new))))
+            self.status.set_text(tr("Downloads {models}", models=", ".join(f"{m.title} ({models.size(m.size)})" for m in dict.fromkeys(new.values()))))
+            here = {code: languages.ready(code) for code in new}
+            if all(here.values()):
+                ends.append(button(tr("Use {models} instead", models=", ".join(m.title for m in dict.fromkeys(here.values()))), lambda: self.without(here), "btn", tip=tr("It is on this computer already")))
 
     def language(self, i, code):
         self.codes[i] = code
-        if code and self.pc and not self.chosen.get(code):
-            self.chosen[code] = languages.best(code, self.pc)
-        self.chosen = {c: self.chosen.get(c) for c in self.codes if c}
+        self.chosen = languages.picks(self.codes, self.before, self.chosen, self.pc)
         self.draw()
+
+    def without(self, here):
+        """No download: with what is on the computer already."""
+        self.chosen |= here
+        self.apply()
 
     def swap(self):
         if store.swap():
