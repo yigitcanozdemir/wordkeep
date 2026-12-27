@@ -14,9 +14,11 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import store  # noqa: E402
 import models  # noqa: E402
+import start  # noqa: E402
 from draw import DayStrip, Icon, Logo, Mark, Tabs, Voice  # noqa: E402
 from models_page import ModelsPage  # noqa: E402
 from read_page import ReadPage  # noqa: E402
+from welcome_page import WelcomePage  # noqa: E402
 from parts import Words, box, button, empty, esc, info, label  # noqa: E402
 
 PAGE = 60
@@ -245,6 +247,8 @@ class Window(Adw.ApplicationWindow):
         self.stack.add_named(self.scroll(self.models_page), "models")
         self.read_page = ReadPage(self)
         self.stack.add_named(self.scroll(self.read_page), "read")
+        self.welcome_page = WelcomePage(self)
+        self.stack.add_named(self.scroll(self.welcome_page), "welcome")
         self.small_nav = box(*(self.nav_button(k, t, i, short=True) for k, t, i in self.PAGES), gap=4, visible=False)
         bar = box(self.small_nav, box(hexpand=True), Gtk.WindowControls(side=Gtk.PackType.END), margin_start=12, margin_end=10, margin_top=8)
         sheet = box(Gtk.WindowHandle(child=bar), self.stack, vertical=True, hexpand=True, overflow=Gtk.Overflow.HIDDEN, classes=("sheet",))
@@ -252,8 +256,9 @@ class Window(Adw.ApplicationWindow):
         self.toasts = Adw.ToastOverlay(child=box(self.side, sheet))
         self.set_content(self.toasts)
         narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 760px"))
-        narrow.connect("apply", lambda *_: (self.side.set_visible(False), self.small_nav.set_visible(True), sheet.add_css_class("alone")))
-        narrow.connect("unapply", lambda *_: (self.side.set_visible(True), self.small_nav.set_visible(False), sheet.remove_css_class("alone")))
+        narrow.connect("apply", lambda *_: self.fold(True))
+        narrow.connect("unapply", lambda *_: self.fold(False))
+        self.sheet, self.narrow, self.new_here = sheet, False, False
         self.add_breakpoint(narrow)
         self.look(store.prefs().get("look") or ("black" if Adw.StyleManager.get_default().get_dark() else "white"))
         keys = Gtk.EventControllerKey()
@@ -265,10 +270,26 @@ class Window(Adw.ApplicationWindow):
         self.connect("close-request", self.on_close)
         self.reload()
         self.go(page)
+        if start.needed():
+            self.welcome(True)
 
     PAGES = (("history", "History", "history"), ("names", "Names", "names"), ("models", "Models", "models"), ("settings", "Settings", "settings"))
 
     # ---- frame
+
+    def fold(self, narrow):
+        """The sidebar beside the page, or its icons above it. Neither during the first start."""
+        self.narrow = narrow
+        self.side.set_visible(not narrow and not self.new_here)
+        self.small_nav.set_visible(narrow and not self.new_here)
+        (self.sheet.add_css_class if narrow or self.new_here else self.sheet.remove_css_class)("alone")
+
+    def welcome(self, on):
+        self.new_here = on
+        self.fold(self.narrow)
+        if on:
+            self.stack.set_visible_child_name("welcome")
+            self.welcome_page.open()
 
     def nav_button(self, key, text, icon, short=False):
         inside = box(Icon(icon, 21), gap=12)

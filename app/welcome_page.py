@@ -1,0 +1,134 @@
+"""The first start: check the keys and the microphone, name some names while the speech model arrives, read them aloud."""
+import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gtk  # noqa: E402
+
+import models  # noqa: E402
+import start  # noqa: E402
+import store  # noqa: E402
+from draw import Icon, Logo, Mark, Memory  # noqa: E402
+from parts import Words, box, button, empty, info, label  # noqa: E402
+
+
+class WelcomePage(Gtk.Box):
+    def __init__(self, win):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        self.win, self.model, self.ready = win, None, False
+
+    def open(self):
+        """The computer is looked at off the interface thread; the page is there at once."""
+        self.taken = start.take_shortcut()
+        self.basics()
+
+        def look():
+            name = models.suggested(models.computer())
+            self.model = next(m for m in models.LOCAL if m.name == name)
+            return True, ""
+        models.background(look, lambda *_: self.basics())
+
+    def row(self, icon, title, control, first=False, about=None):
+        name = box(icon, label(title, "strong"), gap=14, hexpand=True)
+        if about:
+            name.append(info(about))
+        control.set_valign(Gtk.Align.CENTER)
+        control.update_property([Gtk.AccessibleProperty.LABEL], [title])
+        return box(name, control, gap=20, classes=("setrow", "first") if first else ("setrow",))
+
+    def basics(self):
+        empty(self)
+        self.append(box(Mark(64), margin_bottom=16))
+        self.append(label("Talk instead of typing", "h1", wrap=True))
+        rows = box(vertical=True, margin_top=22)
+        keys = Gtk.Button(child=self.win.keycaps(), tooltip_text="Change the keys")
+        keys.connect("clicked", self.win.change_keys)
+        rows.append(self.row(Icon("keyboard", 22), "Press to talk, and again to stop", keys, first=True))
+        if self.taken:
+            rows.append(label(f"Ctrl and Space already belong to “{self.taken}”, so choose other keys.", "sub", "small", wrap=True, margin_bottom=12))
+        found, now = store.microphones(), store.microphone()
+        if found:
+            values = [None] + [v for v, _t in found]
+            choose = Gtk.DropDown.new_from_strings(["The usual one"] + [t for _v, t in found])
+            choose.set_selected(values.index(now) if now in values else 0)
+            choose.connect("notify::selected", lambda d, _p: values[d.get_selected()] and store.set_microphone(values[d.get_selected()]))
+            rows.append(self.row(Icon("mic", 22), "Microphone", choose))
+        else:
+            rows.append(self.row(Icon("mic", 22), "Microphone", label("None found", "sub")))
+        m = self.model
+        rows.append(self.row(Logo(m.logo, m.title, 22), m.title, label(models.size(m.size), "sub"), about="The speech model that fits this computer. It is downloaded once and works "
+                             "without the internet. You can change it later.") if m else self.row(Icon("chip", 22), "Speech model", Gtk.Spinner(spinning=True)))
+        self.append(rows)
+        go = button("Set it up", self.fetch, "btn", "solid")
+        go.set_sensitive(bool(m))
+        self.append(box(go, margin_top=26))
+        go.grab_focus()  # Enter is enough for whoever likes what they see
+
+    def fetch(self):
+        """Names while the model is on its way."""
+        m = self.model
+        empty(self)
+        self.append(label("Which names do you say often?", "h1", wrap=True))
+        self.append(label("People, products, places. Three are enough.", "lead", wrap=True, margin_top=10))
+        self.words = Words([], self.win.field("", "Type a name, then Enter", "A name you say often"), lambda: self.ready and self.finish())
+        self.words.set_margin_top(20)
+        self.append(self.words)
+        self.status, self.line = label("", "sub", "small", hexpand=True, wrap=True), box()
+        self.next_button = button("Next", self.finish, "btn", "solid")
+        self.append(box(self.status, self.line, vertical=True, gap=8, margin_top=34))
+        self.append(box(self.next_button, margin_top=22))
+        self.words.field.grab_focus()
+        self.next_button.set_sensitive(False)
+        self.ready = False
+        if m.installed:
+            self.switch_on()
+            return
+
+        def tell(part):
+            self.status.set_text(f"Getting {m.title}, {models.size(int(part * m.size))} of {models.size(m.size)}")
+            empty(self.line)
+            self.line.append(Memory(((part, 1),), 1))
+
+        def done(ok, message):
+            if ok:
+                self.switch_on()
+            else:
+                self.failed(message or "The download stopped")
+        tell(0)
+        models.Download(m, done).listeners.append(tell)
+
+    def failed(self, message):
+        names = self.words.all()
+        self.status.set_text(message)
+        empty(self.line)
+
+        def again():
+            self.fetch()
+            self.words.take(",".join(names))
+        self.line.append(button("Try again", again, "btn"))
+
+    def switch_on(self):
+        """The settings are written last, so a first start that was broken off begins again."""
+        start.write_settings(self.model.engine, self.model.name)
+        self.status.set_text("Starting")
+        empty(self.line)
+
+        def started(ok, message):
+            if not ok:
+                self.failed(message.splitlines()[-1][:140] if message else "The engine did not start")
+                return
+            start.show_bar()
+            self.status.set_text("Ready. The small bar that shows it is listening appears after you next log in.")
+            self.ready = True
+            self.next_button.set_sensitive(True)
+        start.switch_on(started)
+
+    def finish(self):
+        names = self.words.all()
+        for name in names:
+            store.save_name(name, store.names().get(name, []))
+        self.win.names_changed()
+        self.win.show_model()
+        self.win.welcome(False)
+        if names:
+            self.win.read_aloud(*names[:5])
+        else:
+            self.win.go("history")
