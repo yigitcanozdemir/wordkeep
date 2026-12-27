@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _home = tempfile.TemporaryDirectory()
 os.environ["HOME"] = _home.name
@@ -27,7 +28,7 @@ class Heard(unittest.TestCase):
             self.assertIsNone(learn.heard(LIKE, text, "Nguyen"))
 
 
-@unittest.skipUnless(store.everyday("wind"), "needs /usr/share/dict/words")
+@unittest.skipIf(store.everyday("nwin"), "needs /usr/share/dict/words")
 class Keep(unittest.TestCase):
     def setUp(self):
         store.TERMS.parent.mkdir(parents=True, exist_ok=True)
@@ -49,6 +50,12 @@ class Keep(unittest.TestCase):
         self.assertIn("Maya", store.names())
 
 
+class NoWordList(unittest.TestCase):
+    def test_every_word_may_be_an_everyday_one(self):
+        with mock.patch.object(store, "_english", set()):
+            self.assertTrue(store.everyday("nwin"))
+
+
 class RecordingIsDeleted(unittest.TestCase):
     def tool(self, name, body):
         p = Path(_home.name) / "bin" / name
@@ -64,6 +71,13 @@ class RecordingIsDeleted(unittest.TestCase):
 
     def tearDown(self):
         os.environ["PATH"], store.VOXTYPE = self.path, self.voxtype
+
+    def test_when_the_app_closes(self):
+        r = learn.Recording()
+        learn.Recording.drop_all()
+        r.proc.wait(5)
+        self.assertFalse(r.path.exists())
+        self.assertFalse(learn.Recording.pending)
 
     def test_after_success_and_after_failure(self):
         for body, want in (('echo "Processing 9 samples"; echo; echo "We really like Codco here."\n', "We really like Codco here."), ("echo broken >&2; exit 1\n", None)):

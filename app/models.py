@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -226,6 +227,10 @@ def _apply(changes, test):
             ok, _out, err = _run([store.VOXTYPE, "-c", str(copy), "config", *args])
             if not ok and value is not None:
                 return False, _reason(err)
+        # Voxtype also complains about removing what is not there, so look at the result instead.
+        if any(_set(copy, key) for i, (key, value) in enumerate(changes)
+               if value is None and not any((later + ".").startswith(key + ".") for later, _v in changes[i + 1:])):
+            return False, tr("A setting could not be removed, so nothing was changed")
         if test:
             sound = Path(d) / "try.wav"
             with wave.open(str(sound), "wb") as w:  # a quiet hum: enough for a real request, and nobody's voice
@@ -245,6 +250,16 @@ def _apply(changes, test):
     return False, tr("The engine did not start with it, so nothing was changed")
 
 
+def _set(file, key):
+    """Whether the settings hold this key."""
+    at = tomllib.loads(file.read_text(encoding="utf-8"))
+    for part in key.split("."):
+        if not isinstance(at, dict) or part not in at:
+            return False
+        at = at[part]
+    return True
+
+
 def _restart():
     """Waits for a dictation in progress to end, restarts, and says whether the engine came up."""
     for _ in range(1800):
@@ -261,13 +276,6 @@ def _restart():
         if ready >= 4:  # still there a second later: it did not fall over while loading
             return True
     return False
-
-
-def use_local(m, done):
-    changes = [("engine", m.engine), (f"{m.engine}.model", m.name)]
-    if m.engine == "whisper":
-        changes.append(("whisper.mode", "local"))
-    background(lambda: _apply(changes, False), done)
 
 
 def online_changes(o, model="", address="", keyed=False):
@@ -297,6 +305,20 @@ def safe_address(address):
         return False
 
 
+def server(address):
+    try:
+        u = urllib.parse.urlsplit(address)
+        return u.scheme, u.hostname, u.port
+    except ValueError:
+        return None
+
+
+def key_fits(address):
+    """The key of the person's own server belongs to that server. Another address must not get it."""
+    known = store.prefs().get("server") or store.config().get("whisper", {}).get("remote_endpoint") or ""
+    return bool(known) and server(known) == server(address)
+
+
 def use_online(o, key, model, address, done):
     """Saves the key if one was typed, tries the service, and switches. A new key that fails is not kept."""
     if o.id == "custom" and not safe_address(address):
@@ -306,16 +328,21 @@ def use_online(o, key, model, address, done):
     def work():
         file = KEYS / o.id
         old = file.read_text() if file.exists() else None
+        mine = o.id != "custom" or bool(key) or key_fits(address)
         if key:
             ok, _out, err = _run([store.VOXTYPE, "keys", "set", o.id], key)
             if not ok:
                 return False, _reason(err)
-        ok, message = _apply(online_changes(o, model, address, has_key(o)), True)
+        ok, message = _apply(online_changes(o, model, address, has_key(o) and mine), True)
         if not ok and key:
             if old is None:
                 _run([store.VOXTYPE, "keys", "remove", o.id])
             else:
                 _run([store.VOXTYPE, "keys", "set", o.id], old)
+        if ok and o.id == "custom":
+            if old is not None and not mine:
+                _run([store.VOXTYPE, "keys", "remove", o.id])  # of a server that is not used any more
+            store.set_pref("server", address)
         return ok, message
     background(work, done)
 
@@ -389,9 +416,9 @@ def tidy():
     return store.prefs().get("cleanup") or {"kind": "ollama", "model": "qwen3.5:4b"}
 
 
-def judges():
-    """Whether the clean-up in use can tell a name from an everyday word in the language that is on."""
-    t, code = tidy(), store.language()
+def judges(code=None):
+    """Whether the clean-up in use can tell a name from an everyday word in a language, usually the one that is on."""
+    t, code = tidy(), code or store.language()
     return t["kind"] != "rules" and code in t.get("judges", [code])
 
 
@@ -404,6 +431,12 @@ def ollama_models():
     return sorted(((m["name"], m.get("size", 0)) for m in found if "completion" in m.get("capabilities", ["completion"])), key=lambda x: x[1])
 
 
+class Stay(urllib.request.HTTPRedirectHandler):
+    """A service that sends us elsewhere is not followed: the key would go along."""
+    def redirect_request(self, *_):
+        return None
+
+
 def use_tidy_online(o, key, model, choose, done):
     """Asks the service one tiny question before choosing it, with the same request the clean-up makes."""
     def work():
@@ -412,7 +445,7 @@ def use_tidy_online(o, key, model, choose, done):
         req = urllib.request.Request(o.api + "/chat/completions", json.dumps(body).encode(),
                                      {"Content-Type": "application/json", "Authorization": f"Bearer {secret}", "User-Agent": "Wordkeep"})
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.build_opener(Stay).open(req, timeout=30) as r:
                 json.load(r)["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as e:
             return False, _reason(f"{e.code} {e.read(2000).decode(errors='replace')}")

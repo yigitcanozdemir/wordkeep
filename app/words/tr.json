@@ -321,5 +321,7 @@
   "Hindi": "Hintçe", "Croatian": "Hırvatça", "Hungarian": "Macarca", "Indonesian": "Endonezce", "Italian": "İtalyanca", "Japanese": "Japonca",
   "Korean": "Korece", "Lithuanian": "Litvanca", "Latvian": "Letonca", "Macedonian": "Makedonca", "Malay": "Malayca", "Dutch": "Felemenkçe",
   "Polish": "Lehçe", "Portuguese": "Portekizce", "Romanian": "Rumence", "Russian": "Rusça", "Slovak": "Slovakça", "Slovenian": "Slovence",
-  "Swedish": "İsveççe", "Thai": "Tayca", "Turkish": "Türkçe", "Ukrainian": "Ukraynaca", "Vietnamese": "Vietnamca", "Chinese": "Çince"
+  "Swedish": "İsveççe", "Thai": "Tayca", "Turkish": "Türkçe", "Ukrainian": "Ukraynaca", "Vietnamese": "Vietnamca", "Chinese": "Çince",
+  "{model} on this computer, and your text is tidied online": "{model} bu bilgisayarda çalışıyor, metnin çevrim içi toparlanıyor",
+  "A setting could not be removed, so nothing was changed": "Bir ayar kaldırılamadı, bu yüzden hiçbir şey değişmedi"
 }

@@ -4,7 +4,7 @@
 A small local model suggests a cleaned text; this script then compares it with what was said,
 word by word, and keeps only three kinds of change: a filler or stutter dropped, punctuation
 and capitals, and a word swapped for a near-sounding name from terms.txt. Every other change
-goes back to the original words. If Ollama is down or slow, the original text is used.
+goes back to the original words. If the model is down or slow, only the fixes the person taught are made.
 """
 import difflib
 import http.client
@@ -14,6 +14,7 @@ import re
 import socket
 import sys
 import time
+import unicodedata
 import urllib.request
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -71,7 +72,9 @@ def load_terms():
                 what[name.lower()] = about.strip()
                 if LANGUAGE != "en":
                     continue
-            about = about or what.get(name.lower(), "")
+            if name.lower() not in what:
+                continue  # taken off the shared list, so nothing becomes it any more
+            about = about or what[name.lower()]
             for h in (h.strip() for h in heard.split(",")):
                 if h.endswith("?"):
                     maybe.append((h.rstrip("? "), name, about.strip()))
@@ -81,10 +84,19 @@ def load_terms():
     return terms, sorted(fixes, key=longest), sorted(maybe, key=longest)
 
 
-def norm(word):
+def mark(letter):
+    """A sign that belongs to the letter before it: दिन and दान differ in nothing else."""
+    return unicodedata.category(letter)[0] == "M"
+
+
+def lower(text):
     if LANGUAGE in ("tr", "az"):  # capital ı is I, and capital i is İ
-        word = word.replace("I", "ı").replace("İ", "i")
-    return re.sub(r"[^\w]", "", word.lower().replace("’", "'"))
+        text = text.replace("I", "ı").replace("İ", "i")
+    return text.lower()
+
+
+def norm(word):
+    return "".join(x for x in unicodedata.normalize("NFC", lower(word)) if x == "_" or x.isalnum() or mark(x))
 
 
 def ordinary(names=False):
@@ -125,6 +137,12 @@ def ask(text, terms, timeout=8):
     return chat(messages, len(text.split()) * 3 + 60, timeout)
 
 
+class Stay(urllib.request.HTTPRedirectHandler):
+    """A service that sends us elsewhere is not followed: the key and the text would go along."""
+    def redirect_request(self, *_):
+        return None
+
+
 class Own(http.client.HTTPConnection):
     """The model Wordkeep runs itself. It listens on a socket in a private folder, not on the network."""
     def connect(self):
@@ -161,7 +179,7 @@ def chat(messages, most, timeout):
             "options": {"temperature": 0, "num_ctx": 4096, "num_predict": most}, "messages": messages,
         }
     req = urllib.request.Request(url, json.dumps(body).encode(), headers)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with urllib.request.build_opener(Stay).open(req, timeout=timeout) as r:
         d = json.load(r)
     return (d["choices"][0]["message"] if "choices" in d else d["message"])["content"].strip()
 
@@ -178,8 +196,9 @@ def is_term(new, old, names, leave=()):
     """True when `new` is a listed name (nothing more) that sounds like what was heard.
     `leave` holds everyday words the meaning check already decided about."""
     a, b = squash(new), squash(old)
-    if a == b:
-        return True
+    if a == b:  # only commas and hyphens moved, or it is a name: "now here" is not "nowhere"
+        apart = lambda words: [n for w in words for n in map(norm, re.split(r"[-‐‑]", w)) if n]  # noqa: E731
+        return a in names or apart(new) == apart(old)
     if b in leave or LANGUAGE != "en":  # what sounds alike was only ever measured for English
         return False
     if a not in names or len(b) < 3:
@@ -187,11 +206,9 @@ def is_term(new, old, names, leave=()):
     if any(len(n) >= 4 and n in b for n in names):
         return False  # already a listed name, or built on one: Grokbot, Dockerfile
     alike = difflib.SequenceMatcher(None, a, b).ratio()
-    if len(new) > 1 and len(old) > 1:
-        return alike >= 0.75  # two everyday words together can still be a name: "cloud duet"
-    if all(norm(w) in ORDINARY for w in old) or not ORDINARY:
+    if not ORDINARY or all(norm(w) in ORDINARY for w in old):
         return False
-    return alike >= 0.6
+    return alike >= (0.75 if len(new) > 1 and len(old) > 1 else 0.6)
 
 
 def droppable(words, before, after):
@@ -226,10 +243,20 @@ def merge(said, tidy, names, leave=()):
 PAUSE = r"[\s,.\-]+"
 
 
+def write_name(text, heard, name):
+    """The name wherever these words stand on their own."""
+    word = lambda w: re.escape(lower(w))  # noqa: E731
+    if LANGUAGE in ("tr", "az"):  # Python takes ı and i for the same letter, so ılık would match ilik
+        word = lambda w: "".join({"i": "(?-i:[iİ])", "ı": "(?-i:[ıI])"}.get(x, re.escape(x)) for x in lower(w))  # noqa: E731
+
+    def put(m):
+        return m.group() if text[m.end():] and mark(text[m.end()]) else name  # the word goes on
+    return re.sub(rf"(?<!\w){PAUSE.join(word(w) for w in heard.split())}(?!\w)", put, text, flags=re.I)
+
+
 def apply_fixes(text, fixes):
     for heard, name in fixes:
-        phrase = PAUSE.join(re.escape(w) for w in heard.split())
-        text = re.sub(rf"(?<!\w){phrase}(?!\w)", lambda _: name, text, flags=re.I)
+        text = write_name(text, heard, name)
     return text
 
 
@@ -316,8 +343,7 @@ def where_it_fits(text, maybe, until):
         for heard, name, about in maybe:
             if not about:
                 continue
-            phrase = rf"(?<!\w){PAUSE.join(re.escape(w) for w in heard.split())}(?!\w)"
-            named = re.sub(phrase, lambda _: name, parts[i], flags=re.I)
+            named = write_name(parts[i], heard, name)
             try:
                 if named != parts[i] and makes_sense(heard, name, about, parts[i], named, until):
                     parts[i] = named

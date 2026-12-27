@@ -63,10 +63,44 @@ class Models(Base):
         self.assertEqual(said, [(False, "Cohere 2.0 does not speak Turkish")])
 
     def test_the_second_language_is_a_profile(self):
-        c = dict(languages.profile_changes("tr", QWEN))
+        c = dict(languages.profile_changes("tr", QWEN, True))
         self.assertEqual(c["profiles.wordkeep-tr.engine"], "gguf")
         self.assertEqual(c["profiles.wordkeep-tr.language"], "tr")
         self.assertTrue(c["profiles.wordkeep-tr.post_process_command"].endswith("--language tr"))
+
+
+class Tidying(Base):
+    """The switch stays as the person left it, whatever else they change."""
+    def changes(self, first, second, chosen, on):
+        store.write(store.CONFIG, '[output.post_process]\ncommand = "x"\n' if on else "")
+        self.addCleanup(store.CONFIG.unlink, missing_ok=True)
+        with mock.patch.object(models, "_apply", return_value=(True, "")) as apply, mock.patch.object(models, "background", lambda work, done: done(*work())), \
+                mock.patch.object(models.Local, "installed", True):
+            languages.choose(first, second, chosen, lambda *_: None)
+        return dict(apply.call_args.args[0])
+
+    def test_off_stays_off_and_on_stays_on(self):
+        for on in (True, False):
+            store.set_languages(["en"], "en")
+            c = self.changes("en", "tr", {"en": COHERE, "tr": QWEN}, on)
+            self.assertEqual(bool(c["output.post_process.command"]), on)
+            self.assertEqual("profiles.wordkeep-tr.post_process_command" in c, on)
+
+    def test_one_language_is_set_for_its_new_model_too(self):
+        store.set_languages(["tr"], "tr")
+        whisper = next(m for m in models.LOCAL if m.name == "large-v3-turbo")
+        self.assertEqual(self.changes("tr", None, {"tr": whisper}, True)["whisper.language"], "tr")
+
+    def test_online_is_said_for_the_text_too(self):
+        store.set_languages(["en", "tr"], "tr")
+        store.set_pref("cleanup", {"kind": "online", "service": "groq", "model": "x"})
+        c = {"engine": "deepgram", "output": {"post_process": {"command": "x"}},
+             "profiles": {"wordkeep-tr": {"engine": "gguf", "model": QWEN.name, "post_process_command": "x"}}}
+        self.assertEqual(languages.online(c), (False, True))
+        del c["profiles"]["wordkeep-tr"]["post_process_command"]
+        self.assertEqual(languages.online(c), (False, False))
+        store.set_languages(["en", "tr"], "en")
+        self.assertEqual(languages.online(c), (True, True))
 
 
 class Swapping(Base):
@@ -104,6 +138,9 @@ class Heard(Base):
         self.assertEqual(store.names()["Figma"], [])
         store.save_name("Figma Pro", [], old="Figma")
         self.assertEqual((store.TERMS.parent / "terms.tr.txt").read_text(), "Figma Pro = fikma\n")
+        before = store.TERMS.read_text(), (store.TERMS.parent / "terms.tr.txt").read_text()
+        store.bring_back(store.remove_name("Figma Pro"))
+        self.assertEqual((store.TERMS.read_text(), (store.TERMS.parent / "terms.tr.txt").read_text()), before)
         store.remove_name("Figma Pro")
         self.assertNotIn("Figma", store.TERMS.read_text() + (store.TERMS.parent / "terms.tr.txt").read_text())
 
@@ -113,6 +150,16 @@ class Heard(Base):
         self.assertEqual(learn.keep("Postgres", ["posgires"]), 0)
         self.assertEqual(learn.keep("Postgres", ["posgires"], "a database"), 1)
         self.assertIn("posgires?", (store.TERMS.parent / "terms.tr.txt").read_text())
+
+    def test_a_round_keeps_its_language_when_it_is_swapped(self):
+        store.set_languages(["en", "tr"], "en")
+        self.assertEqual(learn.keep("docker", ["dokır"], "containers", "tr"), 1)
+        self.assertEqual((store.TERMS.parent / "terms.tr.txt").read_text(), "Docker = dokır?\n")
+        self.assertEqual(store.names(), {"Docker": ["dokker"], "Postgres": []})
+
+    def test_taught_in_turkish_letters(self):
+        store.set_languages(["en", "tr"], "tr")
+        self.assertEqual(store.teach("Docker", "Ilık")[1], "ılık")
 
     def test_a_language_without_sentences(self):
         self.assertEqual(learn.heard("{}", "Hats nur.", "Hetzner"), "hats nur")
@@ -139,6 +186,20 @@ class Turkish(Base):
         self.assertEqual(self.c.merge("ışık açık", "Işık açık.", set()), "Işık açık.")
         self.assertEqual(self.c.merge("ılık su", "ilik su", set()), "ılık su")
         self.assertEqual(self.c.drop_fillers("için"), "İçin")
+
+    def test_a_taught_word_is_not_its_dotted_twin(self):
+        fix = [("ilik", "Docker")]
+        self.assertEqual(self.c.apply_fixes("ılık su, Ilık su", fix), "ılık su, Ilık su")
+        self.assertEqual(self.c.apply_fixes("ilik ve İlik", fix), "Docker ve Docker")
+
+    def test_a_removed_name_is_not_written_any_more(self):
+        (store.TERMS.parent / "terms.tr.txt").write_text("Figma = fikma\n")
+        self.assertEqual(self.c.load_terms()[1:], ([], []))
+
+    def test_signs_on_letters_count(self):
+        hindi = cleanup("hi")
+        self.assertEqual(hindi.merge("यह दिन है", "यह दान है", set()), "यह दिन है")
+        self.assertEqual(hindi.apply_fixes("दिन", [("द", "Docker"), ("दि", "Docker")]), "दिन")
 
     def test_only_what_was_learned_in_turkish(self):
         (store.TERMS.parent / "terms.tr.txt").write_text("Docker = doktor?, dokır\n")

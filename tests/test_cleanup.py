@@ -32,6 +32,18 @@ class KeepsYourWords(unittest.TestCase):
     def test_added_words_are_left_out(self):
         self.assertEqual(c.merge("send it today", "Please send it today, thanks", NAMES), "send it today,")
 
+    def test_words_are_not_joined(self):
+        self.assertEqual(c.merge("I am now here", "I am nowhere", NAMES), "I am now here")
+        self.assertEqual(c.merge("a follow up on fast api", "A follow-up on FastAPI.", {"fastapi"}), "A follow-up on FastAPI.")
+
+    @unittest.skipUnless(c.ORDINARY, "needs /usr/share/dict/words")
+    def test_two_everyday_words_are_not_guessed_into_a_name(self):
+        self.assertEqual(c.merge("we have some slack time", "We have some Stack Lime", {"stacklime"}), "We have some slack time")
+        self.assertEqual(c.merge("ask claud coad", "Ask Claude Code", NAMES), "Ask Claude Code")
+
+    def test_a_service_cannot_send_the_key_elsewhere(self):
+        self.assertIsNone(c.Stay().redirect_request(None, None, 302, "", {}, "https://elsewhere.example"))
+
     def test_fillers_go(self):
         self.assertEqual(c.merge("so um I agree", "So I agree.", NAMES), "So I agree.")
 

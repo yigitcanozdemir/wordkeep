@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 if "scratch-home" not in os.environ.get("HOME", ""):
     _home = tempfile.TemporaryDirectory(prefix="scratch-home")
@@ -61,6 +62,45 @@ class Promises(unittest.TestCase):
             self.assertTrue(m.safe_address(good), good)
         for bad in ("http://10.evil.com", "http://192.168.1.9.evil.com", "http://8.8.8.8", "ftp://localhost", "localhost", ""):
             self.assertFalse(m.safe_address(bad), bad)
+
+
+class Settings(unittest.TestCase):
+    """A stand-in for Voxtype keeps the settings, and refuses what the test wants it to."""
+    def setUp(self):
+        m.store.CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        m.store.CONFIG.write_text('[whisper]\nremote_api_key_file = "old"\nmode = "remote"\n')
+        self.addCleanup(m.store.CONFIG.unlink)
+        self.addCleanup(m.store.PREFS.unlink, missing_ok=True)
+
+    def test_what_could_not_be_removed_changes_nothing(self):
+        before = m.store.CONFIG.read_text()
+        with mock.patch.object(m, "_run", return_value=(False, "", "no")), mock.patch.object(m, "_restart") as restart:
+            self.assertFalse(m._apply([("whisper.remote_api_key_file", None)], True)[0])
+            restart.assert_not_called()
+        self.assertEqual(m.store.CONFIG.read_text(), before)
+
+    def test_what_was_never_there_or_is_set_again_is_fine(self):
+        with mock.patch.object(m, "_run", return_value=(False, "", "no")), mock.patch.object(m, "_restart", return_value=True):
+            self.assertTrue(m._apply([("profiles.wordkeep-tr", None)], False)[0])
+        self.assertTrue(m._set(m.store.CONFIG, "whisper.mode"))
+        self.assertFalse(m._set(m.store.CONFIG, "whisper.mode.more"))
+
+    def test_another_server_does_not_get_the_key(self):
+        own = next(o for o in m.ONLINE if o.id == "custom")
+        m.KEYS.mkdir(exist_ok=True)
+        (m.KEYS / "custom").write_text("secret")
+        self.addCleanup((m.KEYS / "custom").unlink, missing_ok=True)
+        m.store.set_pref("server", "https://mine.example/v1")
+
+        def file(key, address):
+            with mock.patch.object(m, "_apply", return_value=(False, "")) as apply, mock.patch.object(m, "_run", return_value=(True, "", "")), \
+                    mock.patch.object(m, "background", lambda work, done: done(*work())):
+                m.use_online(own, key, "", address, lambda *_: None)
+            return dict(apply.call_args.args[0])["whisper.remote_api_key_file"]
+        self.assertIsNone(file("", "https://other.example/v1"))
+        self.assertIsNone(file("", "https://mine.example:8443/v1"))
+        self.assertIsNotNone(file("", "https://mine.example/v2"))
+        self.assertIsNotNone(file("new", "https://other.example/v1"))
 
 
 class Errors(unittest.TestCase):
