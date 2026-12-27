@@ -348,5 +348,19 @@
   "The microphone could not be changed": "Mikrofon değiştirilemedi",
   "Your choice is saved, but the old model is still running": "Seçimin kaydedildi ama eski model hâlâ çalışıyor",
   "Your desktop did not accept the change of the shortcut": "Masaüstün kısayolun değişmesine izin vermedi",
-  "The dictation in History could not be corrected": "Geçmişteki dikte düzeltilemedi"
+  "The dictation in History could not be corrected": "Geçmişteki dikte düzeltilemedi",
+  "Nothing came in. Is the microphone muted, or is it another one?": "Hiç ses gelmedi. Mikrofon kapalı olabilir mi, ya da başka bir mikrofon mu?",
+  "Very quiet. Move closer, or turn it up in the sound settings": "Çok kısık. Biraz yaklaş ya da ses ayarlarından yükselt",
+  "Too loud. Turn it down a little in the sound settings": "Fazla yüksek. Ses ayarlarından biraz kıs",
+  "Say a sentence": "Bir cümle söyle",
+  "Done": "Tamam",
+  "Your microphone works": "Mikrofonun çalışıyor",
+  "Reading what you said": "Söylediğin yazıya dökülüyor",
+  "Listen": "Dinle",
+  "Again": "Tekrar",
+  "It wrote: “{said}”": "Şunu yazdı: “{said}”",
+  "It wrote nothing": "Hiçbir şey yazmadı",
+  "Could not play it": "Çalınamadı",
+  "Try it": "Dene",
+  "The first time takes half a minute": "İlk seferinde yarım dakika sürer"
 }

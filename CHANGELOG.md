@@ -9,6 +9,7 @@
 - Misheard words as tags, with no commas to type
 - Report a problem or share an idea from Settings
 - Unusual words are compared with your names by sound, not by spelling
+- Try your microphone in Settings: hear yourself, and read what it understood
 - The models can be kept on another disk
 - The app, the bar and the README in Turkish
 - Clean-up models without Ollama: pick one in the app, and Wordkeep downloads and runs it, with no network port open

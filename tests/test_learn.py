@@ -72,6 +72,13 @@ class RecordingIsDeleted(unittest.TestCase):
     def tearDown(self):
         os.environ["PATH"], store.VOXTYPE = self.path, self.voxtype
 
+    def test_trying_the_microphone_keeps_it_until_dropped(self):
+        r = learn.Recording()
+        r.stop()
+        self.assertTrue(r.path.exists())
+        r.drop()
+        self.assertFalse(r.path.exists())
+
     def test_when_the_app_closes(self):
         r = learn.Recording()
         learn.Recording.drop_all()

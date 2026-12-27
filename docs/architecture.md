@@ -34,6 +34,7 @@ If anything in the clean-up fails, what you said goes on unchanged.
 | `app/languages.py`, `app/languages_page.py` | The two languages at hand and their models. The second is a Voxtype profile |
 | `app/swap.py` | What the swap shortcut runs |
 | `app/tidy.py` | The clean-up models Wordkeep runs itself, with llama.cpp in the service `wordkeep-tidy` |
+| `app/mic_test.py` | Trying the microphone in Settings |
 | `app/place.py` | Where the models are kept, and moving them to another disk |
 | `app/words.py`, `app/words/` | The app's own texts in other languages, one file each |
 | `app/start.py` | The first start on a new computer. It adds what is missing and overwrites nothing |
