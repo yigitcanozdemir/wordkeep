@@ -251,10 +251,8 @@ def talk(action):
 def engine_words():
     """What `voxtype transcribe` needs to use the model of the language that is on: it knows no profiles."""
     p = config().get("profiles", {}).get(profile(language()), {}) if language() != pair()[0] else {}
-    if p.get("engine") == "remote":  # the profiles' word for Whisper at a service
-        return ["--source", "cloud", *(w for key, word in (("model", "--remote-model"), ("language", "--language")) if p.get(key) for w in (word, p[key]))]
-    if p.get("engine") in ONLINE:  # its model is in the service's own settings: --model only takes the names of models on this computer
-        p = {**p, "model": None}
+    if p.get("engine") in ("remote", *ONLINE):
+        return ["--profile", profile(language())]  # models.transcribe() knows what to do with it
     here = ["--whisper-mode", "local"] if p.get("engine") == "whisper" else []  # or it goes where the first language's Whisper is
     return here + [w for key in ("engine", "model", "language") if p.get(key) for w in (f"--{key}", p[key])]
 

@@ -244,13 +244,28 @@ def _reason(text):
 
 def transcribe(sound, engine, patience=60):
     """What the speech model writes for a sound file. engine: store.engine_words() of the language it is in."""
-    # Which service "cloud" is can only be said this way for one command. In the settings it would change the first language too.
-    where = ["env", "VOXTYPE_CLOUD_ENGINE=remote"] if "--source" in engine else []
-    ok, out, err = _run([*where, store.VOXTYPE, "-q", *engine, "transcribe", str(sound)], timeout=patience)
+    with tempfile.TemporaryDirectory(prefix="wordkeep-") as folder:
+        if engine[:1] == ["--profile"]:  # a service for the second language: the command knows no profiles, so it gets settings of its own
+            copy = Path(folder) / "config.toml"
+            why = _write_changed(copy, store.CONFIG.read_text(encoding="utf-8"), profile_as_plain(store.config().get("profiles", {}).get(engine[1])))
+            if why:
+                raise RuntimeError(why)
+            engine = ["-c", str(copy)]
+        ok, out, err = _run([store.VOXTYPE, "-q", *engine, "transcribe", str(sound)], timeout=patience)
     if not ok:
         raise RuntimeError(_reason(err) if err.strip() else tr("The speech model did not answer"))
     # The command says what it does first; the text follows after an empty line.
     return re.split(r"\n\s*\n", out.strip())[-1].strip()
+
+
+def profile_as_plain(p):
+    """The settings that make the plain setup do what a profile with an online service does."""
+    if not p:
+        raise RuntimeError(tr("The settings changed meanwhile. Please try again"))
+    engine, model, code = p["engine"], p.get("model"), p.get("language")
+    if engine == "remote":
+        return [("whisper.mode", "remote"), ("engine", "whisper"), *([("whisper.remote_model", model)] if model else []), *([("whisper.language", code)] if code else [])]
+    return [("engine", engine), *([(f"{engine}.model", model)] if model else []), *([(SPOKEN[engine], code)] if code and engine in SPOKEN else [])]
 
 
 def write_again(d, m, tidied):
@@ -377,6 +392,20 @@ def _apply(changes, test):
         return _applied(changes, test)
 
 
+def _write_changed(file, before, changes):
+    """Writes the settings with some changes to a file of ours. Returns why it did not work, or None."""
+    file.touch(0o600)
+    file.write_text(before, encoding="utf-8")
+    for key, value in changes:
+        args = ["unset", key] if value is None else ["set", key, value]
+        ok, _out, err = _run([store.VOXTYPE, "-c", str(file), "config", *args])
+        if not ok and value is not None:
+            return _reason(err)
+        if value is None and _set(file, key):  # it also complains about removing what is not there, so look at the result
+            return tr("A setting could not be removed, so nothing was changed")
+    return None
+
+
 def _applied(changes, test):
     """Makes the changes on a copy, tries it, then puts it in place and restarts. Goes back if the engine does not start.
     test: True tries them with a sound. A list is tried in their place, because `voxtype transcribe` knows no profiles."""
@@ -386,15 +415,9 @@ def _applied(changes, test):
     with tempfile.TemporaryDirectory(prefix="wordkeep-") as d:
         copy, trial = Path(d) / "config.toml", Path(d) / "trial.toml"
         for file, some in ((copy, changes), (trial, test if isinstance(test, list) else [])):
-            file.touch(0o600)
-            file.write_text(before, encoding="utf-8")
-            for key, value in some:
-                args = ["unset", key] if value is None else ["set", key, value]
-                ok, _out, err = _run([store.VOXTYPE, "-c", str(file), "config", *args])
-                if not ok and value is not None:
-                    return False, _reason(err)
-                if value is None and _set(file, key):  # it also complains about removing what is not there, so look at the result
-                    return False, tr("A setting could not be removed, so nothing was changed")
+            why = _write_changed(file, before, some)
+            if why:
+                return False, why
         if test:
             sound = Path(d) / "try.wav"
             with wave.open(str(sound), "wb") as w:  # a quiet hum: enough for a real request, and nobody's voice
@@ -482,7 +505,7 @@ def online_changes(o, model="", address="", key=None, code=None):
 def second_changes(o, model, address, key, code, first, command):
     """For the second language, which is a profile. first: the service of the first one, or None. command: its clean-up, or None."""
     p = f"profiles.{store.profile(code)}"
-    base = [*_server_settings(o, address, key), *([] if first is o else [("whisper.remote_model", None)])] if shared(o) else [*o.extra, *([(f"{o.id}.model", model)] if model and first is not o else [])]  # there too: `voxtype transcribe` knows no profiles
+    base = [*_server_settings(o, address, key), *([] if first is o else [("whisper.remote_model", None)])] if shared(o) else list(o.extra)
     return [*base, (p, None), (f"{p}.engine", "remote" if shared(o) else o.id), *([(f"{p}.model", model)] if model else []), (f"{p}.language", code),
             *([(f"{p}.post_process_command", command)] if command else [])]
 

@@ -258,6 +258,7 @@
   "Grok speech to text": "Grok ses tanıma",
   "Your own server": "Kendi sunucun",
   "OpenAI format": "OpenAI biçiminde",
+  "Your Voxtype settings hold a key for another server. Remove whisper.remote_api_key there first": "Voxtype ayarlarında başka bir sunucunun anahtarı var. Önce oradan whisper.remote_api_key satırını sil",
   "{service} does not work beside {other}, which your other language uses": "{service}, diğer dilinin kullandığı {other} ile aynı anda çalışmıyor",
   "Your voice goes to the company you pick.": "Sesin, seçtiğin şirkete gider.",
   "They may charge you. Your key stays in a private file on this computer, and Wordkeep always shows “Online” while you use one.": "Ücret alabilirler. Anahtarın bu bilgisayarda, yalnızca senin okuyabildiğin bir dosyada durur. Bir hizmet kullandığın sürece Wordkeep “Çevrim içi” yazar.",

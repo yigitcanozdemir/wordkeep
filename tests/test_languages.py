@@ -220,15 +220,25 @@ class Online(Base):
         store.set_languages(["en", "tr"], "tr")
         with mock.patch.object(store, "config", return_value={"engine": "cohere", "profiles": {"wordkeep-tr": {"engine": "remote", "model": "x", "language": "tr"}}}):
             words = store.engine_words()
-        self.assertEqual(words, ["--source", "cloud", "--remote-model", "x", "--language", "tr"])
-        with mock.patch.object(store, "config", return_value={"engine": "cohere", "profiles": {"wordkeep-tr": {"engine": "deepgram", "model": "nova-3", "language": "tr"}}}):
-            self.assertEqual(store.engine_words(), ["--engine", "deepgram", "--language", "tr"])
+        self.assertEqual(words, ["--profile", "wordkeep-tr"])
         self.assertEqual(set(store.ONLINE), {o.id for o in models.ONLINE if not models.shared(o)})
-        with mock.patch.object(models, "_run", return_value=(True, "\n\nHello", "")) as run:
-            self.assertEqual(models.transcribe("a.wav", words), "Hello")
-            self.assertIn("VOXTYPE_CLOUD_ENGINE=remote", run.call_args.args[0])
-            models.transcribe("a.wav", [])
-            self.assertNotIn("env", run.call_args.args[0])
+        self.assertEqual(dict(models.profile_as_plain({"engine": "remote", "model": "x", "language": "tr"})),
+                         {"engine": "whisper", "whisper.mode": "remote", "whisper.remote_model": "x", "whisper.language": "tr"})
+        self.assertEqual(dict(models.profile_as_plain({"engine": "elevenlabs", "model": "x", "language": "tr"})),
+                         {"engine": "elevenlabs", "elevenlabs.model": "x", "elevenlabs.language_code": "tr"})
+        with self.assertRaises(RuntimeError):
+            models.profile_as_plain(None)
+
+    def test_a_key_in_the_settings_never_goes_to_another_server(self):
+        mine = self.LOCAL + '[whisper]\nremote_api_key = "k"\nremote_endpoint = "https://a.example/v1"\n'
+        for code in ("en", "tr"):
+            self.assertFalse(self.use("custom", code, mine, address="https://b.example/v1")[0][0])
+            self.assertFalse(self.use("groq", code, mine)[0][0])
+            self.assertTrue(self.use("custom", code, mine, address="https://a.example/v1")[0][0])
+            self.assertTrue(self.use("deepgram", code, mine)[0][0])
+
+    def test_the_usual_model_is_said_outright(self):
+        self.assertEqual(dict(self.use("groq", "tr", self.LOCAL)[1])["profiles.wordkeep-tr.model"], self.BY["groq"].model)
 
     def test_another_model_for_the_first_language_leaves_it(self):
         store.set_languages(["en", "tr"], "en")

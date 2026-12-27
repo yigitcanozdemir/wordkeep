@@ -108,11 +108,14 @@ def online_plan(o, model, address, code, file):
         theirs = service(other, c)
         if other != code and theirs and models.shared(theirs) and models.shared(o) and (theirs is not o or o.id == "custom" and address != whisper.get("remote_endpoint")):
             raise ValueError(tr("{service} does not work beside {other}, which your other language uses", service=tr(o.title), other=tr(theirs.title)))
+    same = whisper.get("remote_provider") == o.id if o.preset else not whisper.get("remote_provider") and whisper.get("remote_endpoint") == address
+    if models.shared(o) and whisper.get("remote_api_key") and not same:  # Voxtype would send it along
+        raise ValueError(tr("Your Voxtype settings hold a key for another server. Remove whisper.remote_api_key there first"))
     if code == codes[0]:
         return models.online_changes(o, model, address, file, code), True
     first = service(codes[0], c)
-    if first is o and models.shared(o) and not model:
-        model = o.model or whisper.get("remote_model") or ""  # said outright, or it would quietly be the first language's
+    if models.shared(o) and not model:  # said outright, or it would quietly be the first language's, now or later
+        model = o.model or (first is o and whisper.get("remote_model")) or ""
     command = cleanup(code) if tidies(code, c) else None
     # Said outright too, so the first language's Whisper stays on this computer.
     stay = [("whisper.mode", "local")] if models.shared(o) and "mode" not in whisper and "backend" not in whisper else []
