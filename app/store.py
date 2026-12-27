@@ -135,29 +135,45 @@ def dictations():
 
 # ---- names
 
-def names():
-    """{name: [heard, ...]} in the order of the file."""
-    out = {}
+def _name_line(line):
+    """'Postgres: a database = post gress, post grass?' as (name, about, heard, the heard ones that must fit the sentence)."""
+    left, _, right = line.partition("=")
+    name, _, about = left.strip().partition(": ")
+    heard = [h.strip() for h in right.split(",") if h.strip(" ?")]
+    return name, about.strip(), [h.rstrip("? ") for h in heard], {h.rstrip("? ") for h in heard if h.endswith("?")}
+
+
+def _name_lines():
     try:
         lines = TERMS.read_text(encoding="utf-8").splitlines()
     except OSError:
-        return out
-    for line in lines:
-        if line.strip() and not line.lstrip().startswith("#"):
-            name, _, heard = line.partition("=")
-            out[name.strip()] = [h.strip() for h in heard.split(",") if h.strip()]
-    return out
+        return []
+    return [_name_line(line) for line in lines if line.strip() and not line.lstrip().startswith("#")]
 
 
-def save_name(name, heard, old=None):
-    """Adds or changes one name; every other line of the file stays as it is."""
-    name = " ".join(name.replace("=", " ").replace(",", " ").split())
+def names():
+    """{name: [heard, ...]} in the order of the file."""
+    return {name: heard for name, _about, heard, _fit in _name_lines()}
+
+
+def about(name):
+    """(what the name is, the heard words that become it only where the sentence is about it)"""
+    return next(((what, fit) for n, what, _heard, fit in _name_lines() if n.lower() == name.lower()), ("", set()))
+
+
+def save_name(name, heard, old=None, what=None, fit=None):
+    """Adds or changes one name; every other line of the file stays as it is. What is not given stays as it was."""
+    clean = lambda t: " ".join(re.sub(r"[=,?]", " ", t).split())  # noqa: E731
+    name = clean(name).replace(": ", " ")
+    had = about(old or name)
+    what, fit = clean(had[0] if what is None else what), had[1] if fit is None else fit
     heard = list(dict.fromkeys(h for h in heard if h and h.lower() != name.lower()))
-    line = f"{name} = {', '.join(heard)}" if heard else name
+    left = f"{name}: {what}" if what else name
+    line = f"{left} = {', '.join(h + '?' if what and h in fit else h for h in heard)}" if heard else left
     lines = TERMS.read_text(encoding="utf-8").splitlines() if TERMS.exists() else []
     target = (old or name).lower()
     for i, text in enumerate(lines):
-        if not text.lstrip().startswith("#") and text.partition("=")[0].strip().lower() == target:
+        if not text.lstrip().startswith("#") and _name_line(text)[0].lower() == target:
             lines[i] = line
             break
     else:
@@ -165,17 +181,20 @@ def save_name(name, heard, old=None):
     write(TERMS, "\n".join(lines) + "\n")
 
 
-def teach(name, heard):
+def teach(name, heard, what=""):
+    """Remembers one mishearing. With `what`, everyday words become the name only in a sentence about it."""
     known = {n.lower(): (n, h) for n, h in names().items()}
     clean = " ".join(re.sub(r"[^\w\s'’-]", " ", heard).split()).lower()
     first, already = known.get(name.strip().lower(), (name.strip(), []))
-    save_name(first, already + ([clean] if clean else []))
+    had, fit = about(first)
+    careful = bool(what.strip()) and everyday(clean)
+    save_name(first, already + ([clean] if clean else []), what=what.strip() or had, fit=fit | {clean} if careful else fit - {clean})
     return first, clean
 
 
 def remove_name(name):
     lines = TERMS.read_text(encoding="utf-8").splitlines()
-    keep = [t for t in lines if t.lstrip().startswith("#") or t.partition("=")[0].strip() != name]
+    keep = [t for t in lines if t.lstrip().startswith("#") or _name_line(t)[0] != name]
     write(TERMS, "\n".join(keep) + "\n")
 
 
@@ -192,7 +211,7 @@ def everyday(text):
         except OSError:
             _english = set()
     words = [plain(w) for w in text.split() if plain(w)]
-    return len(words) == 1 and words[0] in _english
+    return bool(words) and all(w in _english for w in words)
 
 
 # ---- settings

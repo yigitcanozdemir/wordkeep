@@ -60,5 +60,59 @@ class Fixes(unittest.TestCase):
         self.assertEqual(" ".join(c.chunks(text)).split(), text.split())
 
 
+
+@unittest.skipUnless(c.KNOWN, "needs /usr/share/dict/words")
+class Sound(unittest.TestCase):
+    NAMES = ["Hetzner", "Visual Studio", "Kubernetes", "JSON", "Docker", "Vercel", "Harbor"]
+
+    def test_an_unknown_word_that_sounds_like_a_name_becomes_it(self):
+        for heard, right in (("the hats nur server is down", "the Hetzner server is down"), ("Open visual studeo.", "Open Visual Studio."),
+                             ("deploy to versel, then wait", "deploy to Vercel, then wait"), ("Hetzna's disk is full", "Hetzner's disk is full")):
+            self.assertEqual(c.near_misses(heard, self.NAMES), right)
+
+    def test_known_words_stay(self):
+        for said in ("Jason is late again", "the visual style of the studio", "a Dockerfile for the docker", "see hetzna.example/visual_studeo", "the vers-al flag", "a harbour in the centre"):
+            self.assertEqual(c.near_misses(said, self.NAMES), said)
+
+
+class Sense(unittest.TestCase):
+    """The model only answers questions here, so a stand-in shows what each answer leads to."""
+    MAYBE = [("post grass", "Postgres", "a database")]
+
+    def setUp(self):
+        self.chat, self.choice = c.chat, c.CHOICE
+        c.CHOICE = {"kind": "ollama"}
+
+    def tearDown(self):
+        c.chat, c.CHOICE = self.chat, self.choice
+
+    def fits(self, *answers, said="Restart post grass. Then wait.", maybe=None):
+        left = list(answers)
+
+        def chat(*_):
+            a = left.pop(0)
+            if isinstance(a, Exception):
+                raise a
+            return a
+        c.chat = chat
+        return c.where_it_fits(said, maybe or self.MAYBE, c.time.monotonic() + 3)
+
+    def test_three_times_yes_writes_the_name(self):
+        self.assertEqual(self.fits("NAME", "2", "1"), "Restart Postgres. Then wait.")
+
+    def test_any_doubt_keeps_the_words(self):
+        for answers in (("WORDS",), ("NAME", "1"), ("NAME", "2", "2"), ("maybe?",), (OSError("no model"),)):
+            self.assertEqual(self.fits(*answers), "Restart post grass. Then wait.")
+
+    def test_without_a_model_or_a_meaning_the_words_stay(self):
+        self.assertEqual(self.fits(maybe=[("post grass", "Postgres", "")]), "Restart post grass. Then wait.")
+        c.CHOICE = {"kind": "rules"}
+        self.assertEqual(self.fits(), "Restart post grass. Then wait.")
+
+    def test_the_tidying_cannot_overrule_it(self):
+        said = "mow the post grass today"
+        self.assertEqual(c.merge(said, "Mow the Postgres today", {"postgres"}, {"postgrass"}), "Mow the post grass today")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,8 @@ In order. Tick an item in the pull request that finishes it.
 - [ ] **Updates.** A quiet "Update" in the sidebar when a tested engine version is out. One click downloads, checks, switches and goes back on failure.
 - [ ] **Listen again.** Keep recordings as Opus for 7 days and at most 500 MB, oldest deleted first, easy to turn off.
 - [ ] **First start and names.** See below.
+- [ ] **Offer a name when unsure.** History marks words that may be a name, and one click decides ([ADR-0005](adr/0005-it-knows-the-person.md)).
+- [ ] **Try the names rule with real people.** So far only synthetic voices.
 - [ ] **Clean-up without Ollama.** The model can be chosen, and simple rules need none. What is left: run a small model without installing Ollama.
 - [ ] **Packages**, as in [ADR-0004](adr/0004-how-people-install-it.md): Ubuntu and Debian, then Arch and Fedora.
 - [ ] **Try the suggestions on slow computers.** They are estimates until somebody measures them.

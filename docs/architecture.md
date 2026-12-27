@@ -65,6 +65,8 @@ If something fails, report it to Voxtype and stay on the old version.
 
 The language model only makes a suggestion. `merge()` lines it up with what was said and allows three kinds of change: a dropped filler or stutter, punctuation and capitals, and a listed name that sounds like what was heard. An everyday English word becomes a name only if the person taught it.
 
+Before that, `near_misses()` compares unusual words with the names by sound, and `where_it_fits()` asks the model whether everyday words mean the name in this sentence (ADR-0005). A line of `terms.txt` is `Postgres: a database = post gress, post grass?`. The question mark means "only where it fits".
+
 ## Where things are kept
 
 | What | Where |
