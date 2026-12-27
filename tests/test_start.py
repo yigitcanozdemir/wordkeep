@@ -18,6 +18,9 @@ class FirstStart(unittest.TestCase):
     def setUp(self):
         for f in (store.CONFIG, store.TERMS, store.PREFS):
             f.unlink(missing_ok=True)
+        point = mock.patch.object(store, "_point_shortcut", return_value=True)  # the desktop's own settings, which a server lacks
+        point.start()
+        self.addCleanup(point.stop)
 
     def test_new_settings_are_valid_and_complete(self):
         start.write_settings("cohere", "a-model.gguf")
