@@ -56,6 +56,7 @@ class Tile(Gtk.Box):
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.win, self.bridge, self.timer, self.last, self.mode = win, None, 0, None, None
+        self.anywhere = label(tr("in any app"), "small")
         self.add_css_class("tile")
         self.top = label("", "strong", ellipsize=Pango.EllipsizeMode.END)
         self.words = label("", "words", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, lines=3,
@@ -108,7 +109,8 @@ class Tile(Gtk.Box):
             self.top.set_text(tr("Ready"))
             self.words.set_text(tr("Click where you want text, press the keys, talk."))
         self.buttons.append(box(hexpand=True))
-        self.buttons.append(box(keys, label(tr("in any app"), "small"), gap=10, valign=Gtk.Align.CENTER))
+        self.anywhere = label(tr("in any app"), "small", visible=self.anywhere.get_visible())
+        self.buttons.append(box(keys, self.anywhere, gap=10, valign=Gtk.Align.CENTER))
 
     def show_live(self):
         self.top.set_text(tr("Listening"))
@@ -241,7 +243,7 @@ class Entry(Gtk.Box):
 
 class Window(Adw.ApplicationWindow):
     def __init__(self, app, page="history"):
-        super().__init__(application=app, title="Wordkeep", default_width=1080, default_height=780, width_request=520, height_request=460)
+        super().__init__(application=app, title="Wordkeep", default_width=1080, default_height=780, width_request=620, height_request=460)
         self.add_css_class("vx")
         self.popover, self.day, self.shown, self.gone, self.query = None, None, PAGE, {}, ""
         self.all, self.known, self.mics = [], store.names(), []
@@ -308,6 +310,7 @@ class Window(Adw.ApplicationWindow):
         """The sidebar beside the page, or its icons above it. Neither during the first start."""
         self.narrow = narrow
         self.settings_tabs.narrow(narrow)
+        self.tile.anywhere.set_visible(not narrow)  # the longer words of another language do not fit beside the keys
         if self.models_page.speech:
             self.models_page.speech.narrow(narrow)
         self.side.set_visible(not narrow and not self.new_here)

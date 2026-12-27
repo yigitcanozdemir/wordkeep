@@ -101,6 +101,10 @@ class Recording:
     def drop(self):
         if self.proc.poll() is None:
             self.proc.terminate()
+            try:
+                self.proc.wait(1)  # one that only just started would make the file again after it is deleted
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
         self.path.unlink(missing_ok=True)
         self.pending.discard(self)
 
