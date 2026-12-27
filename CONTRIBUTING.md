@@ -29,6 +29,13 @@ scripts/lint.sh               # looks for mistakes; the file says how to get its
 scripts/shots.sh /tmp/shots   # pictures of every page, in a hidden desktop with made-up data
 ```
 
+The app needs GNOME 50, Python 3.12, GTK 4.16, libadwaita 1.7 and [Voxtype](https://github.com/peteonrails/voxtype#readme) 1.4.3 with a speech model, running as a user service. The easiest way to get all of it is to install the package once. Two parts are copied by hand when you change them:
+
+```sh
+cp cleanup/cleanup.py ~/.config/voxtype/     # the clean-up that Voxtype runs
+cp -r overlay/. ~/.local/share/gnome-shell/extensions/wordkeep@wordkeep.local/     # the bar, from your next login
+```
+
 The tests use a throwaway home folder and need no model. Some need the word list at `/usr/share/dict/words` (`wamerican` on Ubuntu).
 
 A change to the clean-up needs a test with the sentence that went wrong. A change to the interface needs pictures from `scripts/shots.sh`.

@@ -29,7 +29,7 @@
 </picture>
 
 > [!NOTE]
-> Wordkeep daha çok yeni. Ubuntu 26.04 ve GNOME 50 üzerinde her gün kullanılıyor. Ubuntu ve Debian paketi hazır, test de edildi; ilk sürüm yolda.
+> Wordkeep daha çok yeni. Ubuntu 26.04 ve GNOME 50 üzerinde her gün kullanılıyor, bu da ilk sürümü. Bir şey ters giderse [haber ver](../../issues).
 
 ## Neden Wordkeep?
 
@@ -42,7 +42,7 @@ Artık çok iyi konuşma modelleri ücretsiz. Ama Linux’ta bunları kullanmak 
 - **Ne yaptığını görürsün.** Dinlerken ekranda küçük bir çubuk durur. Modeller sayfasında neyin çalıştığını ve ekran kartında ne kadar yer tuttuğunu görürsün.
 - **Bilgisayarına göre model önerir.** Beğenmezsen tek tıkla değiştir. Bilgisayarın yavaşsa kendi anahtarınla çevrim içi bir hizmet de kullanabilirsin.
 - **Söylediğin hiçbir şey kaybolmaz.** Eski diktelerinde ara, kopyala, sil. Ne kadar saklanacağına sen karar ver.
-- **Hafif.** Gerçek bir Linux uygulaması. Sen konuşmuyorken o da dinlenir.
+- **Hafif.** Gerçek bir Linux uygulaması. İstersen tek düğmeyle, sen konuşmuyorken modeller ekran kartının belleğinden çıkar.
 
 <table>
   <tr>
@@ -90,49 +90,30 @@ Sesin, yazdıkların ve isimlerin bilgisayarından çıkmaz. Hesap yok, sunucu y
 
 ## Kurulum
 
-Gerekenler: GNOME 50’li bir Linux, Python 3, GTK 4.16 veya üstü, libadwaita ve bir konuşma modeliyle birlikte kullanıcı servisi olarak çalışan [Voxtype](https://github.com/peteonrails/voxtype#readme) 1.4.3.
+Ubuntu 26.04 ve GNOME 50’li Debian testing için; 64 bit Intel ya da AMD işlemcili bilgisayarlarda.
 
-Aşağıdakiler elle kurulum adımları. Sıfırdan kurulmuş bir bilgisayarda henüz denenmediler; takıldığın yer olursa [haber ver](../../issues).
+1. [Son sürümden](../../releases/latest) `wordkeep_…_amd64.deb` dosyasını indir.
+2. İndirdiğin klasörde bir terminal aç ve kur:
 
-**1. Wordkeep’i ve yazı tipini indir**
+   ```sh
+   sudo apt install ./wordkeep_*_amd64.deb
+   ```
 
-```sh
-git clone https://github.com/yigitcanozdemir/wordkeep.git
-cd wordkeep
-mkdir -p ~/.local/share/fonts && cp fonts/MonaSans.ttf ~/.local/share/fonts/
-```
+3. Masaüstünün çubuğu bulması için oturumu kapatıp aç. Sonra **Wordkeep**’i başlat.
 
-**2. Uygulamayı aç**
+İlk açılışta tuşların ve mikrofonun ayarlanır, bilgisayarına uygun konuşma modeli iner. Gerisi sana kalmış: **Modeller, Toparlama** altından, basit kurallardan daha iyi toparlayan küçük bir model seçebilirsin.
 
-```sh
-python3 app/wordkeep.py
-```
+Konuşma motoru [Voxtype](https://github.com/peteonrails/voxtype) paketin içinde. Zaten kendi Voxtype’ını kullanıyorsan Wordkeep onunla çalışır, ayarlarını yerinde bırakır.
 
-Kısayolunu ve mikrofonunu Ayarlar’dan seç. Uygulama bilgisayarının diliyle açılır; Ayarlar, Uygulama altından değiştirebilirsin.
-
-**3. Çubuğu ekle, sonra oturumu kapatıp aç**
-
-```sh
-cp -r overlay ~/.local/share/gnome-shell/extensions/wordkeep@wordkeep.local
-gsettings set org.gnome.shell disable-user-extensions false
-```
-
-Yeniden girince Ayarlar’dan “Konuşurken çubuğu göster”i aç.
-
-**4. Toparlamayı ekle (istersen)**
-
-```sh
-cp cleanup/cleanup.py ~/.config/voxtype/ && chmod +x ~/.config/voxtype/cleanup.py
-touch ~/.config/voxtype/terms.txt
-```
-
-Ayarlar’dan “Söylediklerimi toparla”yı aç, sonra Modeller, Toparlama altından bir model seç. İndirip çalıştırmak Wordkeep’in işi. [Ollama](https://ollama.com) kullanıyorsan oradaki modeller de olur.
+**Güncellemek için** yeni paketi aynı şekilde kur. **Kaldırmak için** `sudo apt remove wordkeep`. Geçmişin, isimlerin ve modellerin ev klasöründe kalır.
 
 **Türkçe konuşacaksan** Ayarlar, Diller’den Türkçeyi seç. Wordkeep bilgisayarına en uygun modeli indirir. Modeller sayfasında başka bir model seçebilirsin; orada yalnızca Türkçe bilenler çıkar.
 
+Kaynak kodundan çalıştırmak istersen [CONTRIBUTING.md](CONTRIBUTING.md#run-it-and-test-it) anlatıyor (İngilizce).
+
 ## Sırada ne var?
 
-Önce paket hâlinde, güncellemeleriyle birlikte ilk sürüm. Ardından Türkçe konuşurken araya giren İngilizce kelimeleri daha iyi duymak ve eski bir dikteyi yeniden dinleyebilmek. Tüm liste [yol haritasında](docs/roadmap.md) (İngilizce).
+Sistem güncellemeleriyle birlikte gelen güncellemeler, Fedora ve Arch paketleri. Ardından Türkçe konuşurken araya giren İngilizce kelimeleri daha iyi duymak ve bir isimden emin olamayınca Geçmiş’te “Bunu mu demek istedin?” diye sormak. Tüm liste [yol haritasında](docs/roadmap.md) (İngilizce).
 
 ### Nerede çalışıyor?
 
@@ -141,8 +122,8 @@ Hedef, her masaüstünde aynı sade uygulama.
 | Sistem | |
 |---|---|
 | GNOME 50’li Ubuntu 26.04 | Çalışıyor |
-| Debian ve GNOME 50 kullanan diğerleri | İlk paketlerle birlikte |
-| Fedora ve Arch | Ondan sonra |
+| GNOME 50’li Debian testing | Paket kuruluyor. Nasıl çalıştığını bize yaz |
+| Fedora ve Arch | Sırada |
 | KDE ve Hyprland | Planda. Çubuğu her biri için ayrıca yapmak gerekiyor |
 | macOS | Daha sonra |
 

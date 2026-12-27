@@ -1,11 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (2026-12-28)
+
+The first release.
 
 - The app: History, Names and Settings, in a white and a black look
 - The bar shown while you talk, for GNOME 50
 - Models: download, switch and delete them in the app, with a suggestion for this computer
-- Ten online services with your own key, for speech, and four of them for the clean-up
+- Ten online services with your own key, for speech, and four of them for the clean-up. Each of your two languages can use one, or a model on your computer
+- A switch that frees the graphics memory while you are not talking
 - Misheard words as tags, with no commas to type
 - Report a problem or share an idea from Settings
 - Listen to a dictation again, and let another model write it. Recordings stay on the computer for 7 days, with a switch to turn that off
@@ -19,5 +22,6 @@
 - A first start: check the keys and the microphone, and Wordkeep gets the speech model that fits the computer
 - Read your names aloud, and Wordkeep learns how they sound in your voice
 - Everyday words can become a name only in sentences about it
+- A package for Ubuntu 26.04 and Debian testing, with a tested Voxtype inside
 - A hamster
 - Clean-up that drops stutters and fixes names without rewording

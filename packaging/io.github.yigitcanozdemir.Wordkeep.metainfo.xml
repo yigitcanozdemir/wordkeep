@@ -12,5 +12,9 @@
   <launchable type="desktop-id">io.github.yigitcanozdemir.Wordkeep.desktop</launchable>
   <url type="homepage">https://github.com/yigitcanozdemir/wordkeep</url>
   <url type="bugtracker">https://github.com/yigitcanozdemir/wordkeep/issues</url>
+  <url type="vcs-browser">https://github.com/yigitcanozdemir/wordkeep</url>
+  <releases>
+    <release version="0.1.0" date="2026-12-28"/>
+  </releases>
   <content_rating type="oars-1.1"/>
 </component>

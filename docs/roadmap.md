@@ -9,7 +9,7 @@ In order. Tick an item in the pull request that finishes it.
 - [ ] **Offer a name when unsure.** History marks words that may be a name, and one click decides ([ADR-0005](adr/0005-it-knows-the-person.md)).
 - [ ] **Try the names rule with real people.** So far only synthetic voices.
 - [x] **Clean-up without Ollama.** Wordkeep downloads and runs a small model itself ([ADR-0007](adr/0007-own-clean-up-engine.md)).
-- [ ] **Packages**, as in [ADR-0004](adr/0004-how-people-install-it.md): Ubuntu and Debian, then Arch and Fedora.
+- [ ] **Packages**, as in [ADR-0004](adr/0004-how-people-install-it.md). Ubuntu and Debian are done. Next: our own package source, so updates arrive by themselves, then Arch and Fedora.
 - [ ] **Try the suggestions on slow computers.** They are estimates until somebody measures them.
 - [ ] **An overlay for KDE and Hyprland**, then macOS.
 - [x] **Clean-up in languages other than English.** Measured in Turkish. What sounds alike is still only judged in English.
