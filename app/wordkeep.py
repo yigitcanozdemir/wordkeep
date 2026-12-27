@@ -22,24 +22,28 @@ from models_page import ModelsPage  # noqa: E402
 from read_page import ReadPage  # noqa: E402
 from welcome_page import WelcomePage  # noqa: E402
 from parts import Words, box, button, empty, esc, info, label  # noqa: E402
+import words as own_words  # noqa: E402
+from words import count, number, tr  # noqa: E402
 
 PAGE = 60
+WEEKDAYS = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split()
+MONTHS = "January February March April May June July August September October November December".split()
 
 
 def day_name(day):
     ago = (dt.date.today() - day).days
     if ago in (0, 1):
-        return ("Today", "Yesterday")[ago]
-    return day.strftime("%A") if ago < 7 else day.strftime("%-d %B")
+        return tr(("Today", "Yesterday")[ago])
+    return tr(WEEKDAYS[day.weekday()]) if ago < 7 else f"{day.day} {tr(MONTHS[day.month - 1])}"
 
 
-def count(n, one, many=None):
-    return f"{n:,} {one if n == 1 else many or one + 's'}"
+def full_day(day):
+    return tr("{weekday} {day} {month}", weekday=tr(WEEKDAYS[day.weekday()]), day=day.day, month=tr(MONTHS[day.month - 1]))
 
 
 def spoken(seconds):
     m, s = divmod(round(seconds), 60)
-    return f"{m} min {s} s" if m and s else f"{m} min" if m else f"{s} s"
+    return tr("{m} min {s} s", m=m, s=s) if m and s else tr("{m} min", m=m) if m else tr("{s} s", s=s)
 
 
 class Tile(Gtk.Box):
@@ -89,33 +93,33 @@ class Tile(Gtk.Box):
 
     def show_rest(self):
         keys = self.win.keycaps()
-        go = button("Dictate", lambda: store.run([store.VOXTYPE, *store.talk("start"), "--clipboard"]), "btn", "solid",
-                    icon="mic", tip="Starts here and copies the text when you stop")
+        go = button(tr("Dictate"), lambda: store.run([store.VOXTYPE, *store.talk("start"), "--clipboard"]), "btn", "solid",
+                    icon="mic", tip=tr("Starts here and copies the text when you stop"))
         self.buttons.append(go)
         if self.last:
             self.top.set_text(f"{day_name(self.last.day)}, {self.last.start:%H:%M}")
             self.words.set_text(self.last.text)
-            self.buttons.append(button("Copy", lambda: self.win.copy(self.last.text), icon="copy"))
+            self.buttons.append(button(tr("Copy"), lambda: self.win.copy(self.last.text), icon="copy"))
         else:
-            self.top.set_text("Ready")
-            self.words.set_text("Click where you want text, press the keys, talk.")
+            self.top.set_text(tr("Ready"))
+            self.words.set_text(tr("Click where you want text, press the keys, talk."))
         self.buttons.append(box(hexpand=True))
-        self.buttons.append(box(keys, label("in any app", "small"), gap=10, valign=Gtk.Align.CENTER))
+        self.buttons.append(box(keys, label(tr("in any app"), "small"), gap=10, valign=Gtk.Align.CENTER))
 
     def show_live(self):
-        self.top.set_text("Listening")
-        self.buttons.append(button("Stop", lambda: store.run([store.VOXTYPE, "record", "stop"]), "btn", "solid", icon="stop"))
-        self.buttons.append(button("Cancel", lambda: store.run([store.VOXTYPE, "record", "cancel"])))
+        self.top.set_text(tr("Listening"))
+        self.buttons.append(button(tr("Stop"), lambda: store.run([store.VOXTYPE, "record", "stop"]), "btn", "solid", icon="stop"))
+        self.buttons.append(button(tr("Cancel"), lambda: store.run([store.VOXTYPE, "record", "cancel"])))
 
     def show_write(self):
-        self.top.set_text("Writing")
-        self.words.set_text("Turning your voice into text.")
-        self.buttons.append(button("Cancel", lambda: store.run([store.VOXTYPE, "record", "cancel"])))
+        self.top.set_text(tr("Writing"))
+        self.words.set_text(tr("Turning your voice into text."))
+        self.buttons.append(button(tr("Cancel"), lambda: store.run([store.VOXTYPE, "record", "cancel"])))
 
     def show_off(self):
-        self.top.set_text("Not running")
-        self.words.set_text("Dictation is switched off.")
-        self.buttons.append(button("Start it", lambda: store.run(["systemctl", "--user", "start", store.SERVICE]), "btn", "solid"))
+        self.top.set_text(tr("Not running"))
+        self.words.set_text(tr("Dictation is switched off."))
+        self.buttons.append(button(tr("Start it"), lambda: store.run(["systemctl", "--user", "start", store.SERVICE]), "btn", "solid"))
 
     def listen(self):
         self.voice.clear()
@@ -182,21 +186,21 @@ class Entry(Gtk.Box):
             if len(d.text) > 700:
                 self.text.set_lines(7)
                 self.text.set_ellipsize(Pango.EllipsizeMode.END)
-                more = button("Show all", lambda: None, "icon", halign=Gtk.Align.START)
+                more = button(tr("Show all"), lambda: None, "icon", halign=Gtk.Align.START)
                 more.connect("clicked", lambda b: (self.text.set_lines(-1), self.text.set_ellipsize(Pango.EllipsizeMode.NONE), b.set_visible(False)))
                 body.append(more)
         else:
-            self.text.set_text("Nothing heard" if d.outcome in ("empty", "no_speech") else "This one failed")
+            self.text.set_text(tr("Nothing heard") if d.outcome in ("empty", "no_speech") else tr("This one failed"))
             self.text.add_css_class("sub")
         if d.copied_only and d.text:
-            body.append(label("Copied, not pasted", "sub", "small"))
+            body.append(label(tr("Copied, not pasted"), "sub", "small"))
         self.append(body)
         tools = box(classes=("tools",), valign=Gtk.Align.START)
-        self.teach_button = button("", self.teach, icon="teach", tip="Teach a name")
+        self.teach_button = button("", self.teach, icon="teach", tip=tr("Teach a name"))
         if d.text:
             tools.append(self.teach_button)
-            tools.append(button("", lambda: win.copy(d.text), icon="copy", tip="Copy"))
-        tools.append(button("", lambda: win.delete(self), icon="bin", tip="Delete"))
+            tools.append(button("", lambda: win.copy(d.text), icon="copy", tip=tr("Copy")))
+        tools.append(button("", lambda: win.delete(self), icon="bin", tip=tr("Delete")))
         self.append(tools)
         # The label keeps its own mouse handling, so this only listens for the end of a selection.
         mouse = Gtk.EventControllerLegacy(propagation_phase=Gtk.PropagationPhase.CAPTURE)
@@ -239,11 +243,11 @@ class Window(Adw.ApplicationWindow):
         self.tile = Tile(self)
         self.stack.add_named(self.history_page(), "history")
         self.stack.add_named(self.names_page(), "names")
-        self.settings_tabs = Tabs((("Talking", "Talking", "mic"), ("Languages", "Languages", "globe"), ("Writing", "Writing", "teach"), ("Keeping", "History", "history"), ("App", "App", "look")),
+        self.settings_tabs = Tabs([(key, tr(text), icon) for key, text, icon in self.SETTINGS],
                                   lambda _key: self.fill_settings())
         self.settings_tabs.set_margin_top(18)
         self.settings_body = box(vertical=True, margin_top=14)
-        self.settings_scroll = self.scroll(box(label("Settings", "h1"), self.settings_tabs, self.settings_body, vertical=True))
+        self.settings_scroll = self.scroll(box(label(tr("Settings"), "h1"), self.settings_tabs, self.settings_body, vertical=True))
         self.stack.add_named(self.settings_scroll, "settings")
         self.models_page = ModelsPage(self)
         self.stack.add_named(self.scroll(self.models_page), "models")
@@ -276,6 +280,7 @@ class Window(Adw.ApplicationWindow):
         if start.needed():
             self.welcome(True)
 
+    SETTINGS = (("Talking", "Talking", "mic"), ("Languages", "Languages", "globe"), ("Writing", "Writing||a tab of the settings", "teach"), ("Keeping", "History", "history"), ("App", "App", "look"))
     PAGES = (("history", "History", "history"), ("names", "Names", "names"), ("models", "Models", "models"), ("settings", "Settings", "settings"))
 
     # ---- frame
@@ -310,9 +315,9 @@ class Window(Adw.ApplicationWindow):
         self.days = box(vertical=True, gap=2)
         days = Gtk.ScrolledWindow(child=self.days, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
         top = Gtk.WindowHandle(child=box(Mark(34), label("Wordkeep", "brand"), gap=9, margin_start=10, margin_top=14, margin_bottom=16))
-        side = box(top, *(self.nav_button(*p) for p in self.PAGES), vertical=True, gap=3, width_request=212, hexpand=False,
+        side = box(top, *(self.nav_button(key, tr(text), icon) for key, text, icon in self.PAGES), vertical=True, gap=3, width_request=212, hexpand=False,
                    margin_start=12, margin_end=12, margin_bottom=14)
-        self.days_title = label("Days", "sub", "small", "strong", margin_start=12, margin_top=22, margin_bottom=6)
+        self.days_title = label(tr("Days"), "sub", "small", "strong", margin_start=12, margin_top=22, margin_bottom=6)
         side.append(self.days_title)
         side.append(days)
         self.foot = Gtk.Button()
@@ -326,9 +331,9 @@ class Window(Adw.ApplicationWindow):
         title = m if kind == "other" else m.title
         online, place = kind == "online", models.where()
         logo = Icon("server", 22) if getattr(m, "id", "") == "custom" else Logo(getattr(m, "logo", None) or getattr(m, "id", ""), title, 22)
-        end = [Icon("globe", 18), label("Online", "small")] if online else [Icon("chip", 18)]
+        end = [Icon("globe", 18), label(tr("Online"), "small")] if online else [Icon("chip", 18)]
         self.foot.set_child(box(logo, label(title, "strong", hexpand=True, ellipsize=Pango.EllipsizeMode.END), *([label(store.language().upper(), "tag")] if len(store.pair()) > 1 else []), box(*end, gap=5, classes=("sub",)), gap=11))
-        self.foot.set_tooltip_text(f"{title}, " + ("online" if online else f"on your {place}" if place else "on this computer"))
+        self.foot.set_tooltip_text(tr("{model}, online" if online else f"{{model}}, on your {place}" if place else "{model}, on this computer", model=title))
 
     def language_seen(self):
         """The keys swap it from outside the app."""
@@ -391,7 +396,7 @@ class Window(Adw.ApplicationWindow):
     def say(self, text, undo=None, then=None):
         t = Adw.Toast(title=esc(text), timeout=5 if undo else 2)
         if undo:
-            t.set_button_label("Undo")
+            t.set_button_label(tr("Undo"))
             t.connect("button-clicked", lambda *_: undo())
         if then:
             t.connect("dismissed", lambda *_: then())
@@ -399,16 +404,16 @@ class Window(Adw.ApplicationWindow):
 
     def copy(self, text):
         self.get_clipboard().set(text)
-        self.say("Copied")
+        self.say(tr("Copied"))
 
     def keycaps(self, what=store.TALK):
         accel = store.shortcut_settings(what).get_string("binding")
         row = box(gap=5)
         if not accel:
-            row.append(label("Choose keys", "key"))
+            row.append(label(tr("Choose keys"), "key"))
         for part in re.findall(r"<(\w+)>|([^<>]+)", accel):
             text = {"Control": "Ctrl", "Primary": "Ctrl"}.get(part[0], part[0]) or part[1]
-            row.append(label(text if len(text) == 1 and text.isupper() else text[:1].upper() + text[1:], "key"))
+            row.append(label(text if len(text) == 1 and text.isupper() else tr(text[:1].upper() + text[1:]), "key"))
         return row
 
     # ---- history
@@ -417,7 +422,7 @@ class Window(Adw.ApplicationWindow):
         self.date = label("", "sub", "strong")
         self.title = label("", "h1", wrap=True)
         self.lead = box(gap=22)
-        self.search = Gtk.Entry(placeholder_text="Find something you said", primary_icon_name="system-search-symbolic")
+        self.search = Gtk.Entry(placeholder_text=tr("Find something you said"), primary_icon_name="system-search-symbolic")
         self.search.add_css_class("field")
         self.search.connect("changed", self.on_search)
         self.list = box(vertical=True)
@@ -455,11 +460,11 @@ class Window(Adw.ApplicationWindow):
         self.days_title.set_visible(bool(by))
         for day, items in by.items():
             marks = [((d.start.hour * 60 + d.start.minute) * 60, d.seconds) for d in items]
-            row = Gtk.Button(child=box(box(label(day_name(day), hexpand=True), label(f"{sum(d.words for d in items):,}", "sub", "num", "small")),
+            row = Gtk.Button(child=box(box(label(day_name(day), hexpand=True), label(number(sum(d.words for d in items)), "sub", "num", "small")),
                                        DayStrip(marks), vertical=True, gap=7))
             row.day = day
             row.add_css_class("day")
-            row.set_tooltip_text(f"{count(sum(d.words for d in items), 'word')} in {count(len(items), 'dictation')}")
+            row.set_tooltip_text(tr("{words} in {dictations}", words=count(sum(d.words for d in items), "word"), dictations=count(len(items), "dictation")))
             row.connect("clicked", lambda _b, day=day: self.pick_day(day))
             self.days.append(row)
 
@@ -491,7 +496,7 @@ class Window(Adw.ApplicationWindow):
             out += [esc(w) for w in words[at:k]]
             shown = " ".join(words[k:end])
             tail = shown[len(shown.rstrip(" ,.!?;:")):]
-            out.append(f'<a href="name:{esc(name)}" title="It heard “{esc(heard)}”">{esc(shown[:len(shown) - len(tail)])}</a>{esc(tail)}')
+            out.append(f'<a href="name:{esc(name)}" title="{esc(tr("It heard “{heard}”", heard=heard))}">{esc(shown[:len(shown) - len(tail)])}</a>{esc(tail)}')
             at = end
         return " ".join(out + [esc(w) for w in words[at:]])
 
@@ -508,10 +513,10 @@ class Window(Adw.ApplicationWindow):
         day = self.day or dt.date.today()
         here = [d for d in self.all if d.day == day]
         if not only_list:
-            self.date.set_text(day.strftime("%A %-d %B"))
+            self.date.set_text(full_day(day))
             words = sum(d.words for d in here)
-            when = "today" if day == dt.date.today() else "yesterday" if day_name(day) == "Yesterday" else ""
-            self.title.set_text(f"{count(words, 'word')} {when}".strip() if here else "Nothing said yet")
+            when = {0: "{words} today", 1: "{words} yesterday"}.get((dt.date.today() - day).days, "{words}")
+            self.title.set_text(tr(when, words=count(words, "word")) if here else tr("Nothing said yet"))
             self.summary(here)
             self.tile.set_visible(not self.day)
             self.search.set_visible(bool(self.all))
@@ -528,7 +533,7 @@ class Window(Adw.ApplicationWindow):
             last = d.day
             self.list.append(Entry(self, d, first))
         if self.query and not self.found:
-            self.list.append(label(f"You haven’t said “{self.search.get_text().strip()}”.", "sub", margin_top=28))
+            self.list.append(label(tr("You haven’t said “{text}”.", text=self.search.get_text().strip()), "sub", margin_top=28))
         self.mark_nav()
 
     def summary(self, here):
@@ -540,8 +545,8 @@ class Window(Adw.ApplicationWindow):
 
         def sign(icon, text, tip):
             self.lead.append(box(Icon(icon, 19), label(text, "strong"), gap=8, tooltip_text=tip))
-        sign("mic", f"{len(here):,}", count(len(here), "dictation"))
-        sign("clock", spoken(max(d.seconds for d in here)), "The longest one")
+        sign("mic", number(len(here)), count(len(here), "dictation"))
+        sign("clock", spoken(max(d.seconds for d in here)), tr("The longest one"))
         fixed = []
         for d in here:
             words = d.text.split()
@@ -553,7 +558,7 @@ class Window(Adw.ApplicationWindow):
             names = label("", "strong", ellipsize=Pango.EllipsizeMode.END)
             names.set_markup(", ".join(f'<a href="name:{esc(n)}">{esc(n)}</a>' for n in fixed[:3]) + (f" +{len(fixed) - 3}" if len(fixed) > 3 else ""))
             names.connect("activate-link", lambda _l, uri: (self.go("names"), self.find_name(uri.removeprefix("name:"))) and True)
-            self.lead.append(box(Icon("teach", 19), names, gap=8, tooltip_text="Misheard, and fixed for you"))
+            self.lead.append(box(Icon("teach", 19), names, gap=8, tooltip_text=tr("Misheard, and fixed for you")))
 
     def delete(self, entry):
         d = entry.d
@@ -566,8 +571,8 @@ class Window(Adw.ApplicationWindow):
 
         def really():
             if self.gone.pop(d.id, None):
-                store.run([store.VOXTYPE, "history", "delete", d.id], lambda ok, out: None if ok else self.say("Could not delete it"))
-        self.say("Deleted", undo=back, then=really)
+                store.run([store.VOXTYPE, "history", "delete", d.id], lambda ok, out: None if ok else self.say(tr("Could not delete it")))
+        self.say(tr("Deleted"), undo=back, then=really)
 
     def on_close(self, *_):
         for i in list(self.gone):
@@ -597,11 +602,11 @@ class Window(Adw.ApplicationWindow):
         return e
 
     def teach(self, parent, d, heard, name=""):
-        heard_field, name_field = self.field(heard, "What it wrote", "It wrote"), self.field(name, "The right name", "Should be")
-        what_field, what_label = self.field("", "a database, a colleague", "What it is"), label("", "sub", "small", margin_top=8)
+        heard_field, name_field = self.field(heard, tr("What it wrote"), tr("It wrote")), self.field(name, tr("The right name"), tr("Should be"))
+        what_field, what_label = self.field("", tr("a database, a colleague"), tr("What it is")), label("", "sub", "small", margin_top=8)
         note = label("", "sub", "small", wrap=True, max_width_chars=36)
         ask = box(what_label, what_field, note, vertical=True, gap=5, visible=False)
-        save = button("Save", lambda: do(), "btn", "solid", hexpand=True)
+        save = button(tr("Save"), lambda: do(), "btn", "solid", hexpand=True)
 
         def check(*_):
             h, n = heard_field.get_text().strip(), name_field.get_text().strip()
@@ -611,10 +616,10 @@ class Window(Adw.ApplicationWindow):
             can_judge = models.judges()
             what_label.set_visible(can_judge)
             what_field.set_visible(can_judge)
-            what_label.set_text(f"What is {n or 'it'}?")
-            note.set_text("" if not common else f"People also say “{h}” and mean just that. It changes only where the sentence fits." if can_judge and what_field.get_text().strip()
-                          else f"People also say “{h}” and mean just that. Without an answer it always becomes {n or 'this name'}." if can_judge
-                          else f"“{h}” is an everyday word. It would always become {n or 'this name'}. Select the word next to it too.")
+            what_label.set_text(tr("What is {name}?", name=n or tr("it")))
+            note.set_text("" if not common else tr("People also say “{heard}” and mean just that. It changes only where the sentence fits.", heard=h) if can_judge and what_field.get_text().strip()
+                          else tr("People also say “{heard}” and mean just that. Without an answer it always becomes {name}.", heard=h, name=n or tr("this name")) if can_judge
+                          else tr("“{heard}” is an everyday word. It would always become {name}. Select the word next to it too.", heard=h, name=n or tr("this name")))
 
         def do():
             h, n = heard_field.get_text().strip(), name_field.get_text().strip()
@@ -624,8 +629,8 @@ class Window(Adw.ApplicationWindow):
             p.popdown()
             if h in d.text:
                 store.run([store.VOXTYPE, "history", "correct", d.id, "--", d.text.replace(h, first)], lambda ok, out: self.reload())
-            self.say(f"{first} learned")
-        form = box(label("It wrote", "sub", "small"), heard_field, label("Should be", "sub", "small", margin_top=8), name_field, ask,
+            self.say(tr("{name} learned", name=first))
+        form = box(label(tr("It wrote"), "sub", "small"), heard_field, label(tr("Should be"), "sub", "small", margin_top=8), name_field, ask,
                    box(save, margin_top=12), vertical=True, gap=5, classes=("form",), width_request=320)
         p = self.pop(parent, form)
         for f in (heard_field, name_field, what_field):
@@ -638,17 +643,17 @@ class Window(Adw.ApplicationWindow):
 
     def names_page(self):
         self.names_title = label("", "h1", wrap=True)
-        self.new_name, self.new_heard = self.field("", "A name", "Name"), self.field("", "Heard as, if you know", "Heard as")
-        add = button("Add", self.add_name, "btn", "solid")
+        self.new_name, self.new_heard = self.field("", tr("A name"), tr("Name")), self.field("", tr("Heard as, if you know"), tr("Heard as"))
+        add = button(tr("Add"), self.add_name, "btn", "solid")
         add.set_size_request(-1, 48)
         for f in (self.new_name, self.new_heard):
             f.connect("activate", lambda *_: self.add_name())
         self.taught, self.plain = (Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, min_children_per_line=1,
                                                max_children_per_line=3, column_spacing=8, row_spacing=2) for _ in range(2))
-        self.taught_title, self.plain_title = label("Often misheard", "h2", margin_top=34, margin_bottom=8), \
-            label("Just names", "h2", margin_top=30, margin_bottom=8)
-        page = box(box(self.names_title, info("Anything that sounds close to one of these is written this way. To teach another, select the wrong word in History."), gap=8, hexpand=True), box(self.new_name, self.new_heard, add, gap=10, margin_top=26),
-                   box(button("Read them aloud", self.read_aloud, "btn", icon="mic", tip="Wordkeep learns how your names sound in your voice"), margin_top=10),
+        self.taught_title, self.plain_title = label(tr("Often misheard"), "h2", margin_top=34, margin_bottom=8), \
+            label(tr("Just names"), "h2", margin_top=30, margin_bottom=8)
+        page = box(box(self.names_title, info(tr("Anything that sounds close to one of these is written this way. To teach another, select the wrong word in History.")), gap=8, hexpand=True), box(self.new_name, self.new_heard, add, gap=10, margin_top=26),
+                   box(button(tr("Read them aloud"), self.read_aloud, "btn", icon="mic", tip=tr("Wordkeep learns how your names sound in your voice")), margin_top=10),
                    self.taught_title, self.taught, self.plain_title, self.plain, vertical=True)
         self.fill_names()
         return self.scroll(page)
@@ -662,7 +667,7 @@ class Window(Adw.ApplicationWindow):
         self.fill_names()
 
     def fill_names(self):
-        self.names_title.set_text(count(len(self.known), "name") + " it knows")
+        self.names_title.set_text(tr("{names} it knows", names=count(len(self.known), "name")))
         self.taught.remove_all()
         self.plain.remove_all()
         self.taught_title.set_visible(any(self.known.values()))
@@ -673,7 +678,7 @@ class Window(Adw.ApplicationWindow):
             inside = box(label(name, "head", ellipsize=Pango.EllipsizeMode.END), vertical=True, gap=1, valign=Gtk.Align.START)
             if heard:
                 inside.append(label(", ".join(heard), "heard", ellipsize=Pango.EllipsizeMode.END, max_width_chars=14))
-                inside.set_tooltip_text("Heard as " + ", ".join(heard))
+                inside.set_tooltip_text(tr("Heard as {words}", words=", ".join(heard)))
             b = Gtk.Button(child=inside)
             b.add_css_class("word")
             b.connect("clicked", lambda b, n=name: self.edit_name(b, n))
@@ -696,12 +701,12 @@ class Window(Adw.ApplicationWindow):
         self.new_name.set_text("")
         self.new_heard.set_text("")
         self.names_changed()
-        self.say(f"{same or name} added")
+        self.say(tr("{name} added", name=same or name))
 
     def edit_name(self, parent, name):
-        name_field, add_field = self.field(name, "Name", "Name"), self.field("", "Add one, then Enter", "Add a word it is heard as")
+        name_field, add_field = self.field(name, tr("Name"), tr("Name")), self.field("", tr("Add one, then Enter"), tr("Add a word it is heard as"))
         what, fit = store.about(name)
-        what_field = self.field(what, "a database, a colleague", "What it is")
+        what_field = self.field(what, tr("a database, a colleague"), tr("What it is"))
 
         def save():
             new = name_field.get_text().strip()
@@ -716,11 +721,11 @@ class Window(Adw.ApplicationWindow):
             p.popdown()
             store.remove_name(name)
             self.names_changed()
-            self.say(f"{name} removed", undo=lambda: (store.save_name(name, heard, what=was, fit=fitted), self.names_changed()))
+            self.say(tr("{name} removed", name=name), undo=lambda: (store.save_name(name, heard, what=was, fit=fitted), self.names_changed()))
         words = Words(self.known[name], add_field, save)
-        form = box(label("Name", "sub", "small"), name_field, *((label("What it is", "sub", "small", margin_top=8), what_field) if fit else ()), label("Heard as", "sub", "small", margin_top=8), words,
-                   box(button("Save", save, "btn", "solid", hexpand=True), button("", lambda: (p.popdown(), self.read_aloud(name)), "btn", icon="mic", tip=f"Read {name} aloud"),
-                       button("Remove", remove, "btn", "bad"), gap=8, margin_top=12),
+        form = box(label(tr("Name"), "sub", "small"), name_field, *((label(tr("What it is"), "sub", "small", margin_top=8), what_field) if fit else ()), label(tr("Heard as"), "sub", "small", margin_top=8), words,
+                   box(button(tr("Save"), save, "btn", "solid", hexpand=True), button("", lambda: (p.popdown(), self.read_aloud(name)), "btn", icon="mic", tip=tr("Read {name} aloud", name=name)),
+                       button(tr("Remove"), remove, "btn", "bad"), gap=8, margin_top=12),
                    vertical=True, gap=5, classes=("form",), width_request=340)
         p = self.pop(parent, form)
         name_field.connect("activate", lambda *_: save())
@@ -741,6 +746,7 @@ class Window(Adw.ApplicationWindow):
         def row(icon, title, about, control):
             if not shown[0]:
                 return
+            title, about = tr(title), about and tr(about)
             name = box(Icon(icon, 22), label(title, "strong", ellipsize=Pango.EllipsizeMode.END), gap=14, hexpand=True)
             if about:
                 name.append(info(about))
@@ -756,19 +762,19 @@ class Window(Adw.ApplicationWindow):
 
         def choose(options, now, act):
             values = [v for v, _t in options]
-            d = Gtk.DropDown.new_from_strings([t for _v, t in options])
+            d = Gtk.DropDown.new_from_strings([t if t in own_words.LANGUAGES.values() else tr(t) for _v, t in options])
             d.set_selected(values.index(now) if now in values else Gtk.INVALID_LIST_POSITION)
             d.connect("notify::selected", lambda d, _p: act(values[d.get_selected()]) if d.get_selected() < len(values) else None)
             return d
 
         def told(ok, out):
-            self.say("Saved" if ok else (out.splitlines() or ["That did not work"])[-1][:90])
+            self.say(tr("Saved") if ok else (out.splitlines() or [tr("That did not work")])[-1][:90])
 
         def put(key):
             return lambda v: store.setting(key, v, told)
 
         head("Talking")
-        keys = Gtk.Button(child=self.keycaps(), tooltip_text="Change the keys")
+        keys = Gtk.Button(child=self.keycaps(), tooltip_text=tr("Change the keys"))
         keys.connect("clicked", lambda b: self.change_keys(b))
         row("keyboard", "Shortcut", "Once to start, once to stop and paste", keys)
         mics = store.microphones()
@@ -794,12 +800,14 @@ class Window(Adw.ApplicationWindow):
         row("calendar", "Keep dictations for", "Only on this computer", choose(
             [(7, "7 days"), (30, "30 days"), (90, "90 days"), (0, "Ever")], h.get("retention_days", 30), put("history.retention_days")))
         row("keep", "Save new dictations", "Turn off before saying something private", switch(h.get("enabled", False), put("history.enabled")))
-        clear = button("Delete all", lambda: self.clear_all(clear), "btn", "bad")
+        clear = button(tr("Delete all"), lambda: self.clear_all(clear), "btn", "bad")
         row("bin", "Everything saved so far", count(len(self.all), "dictation"), clear)
 
         head("App")
+        row("globe", "Language of the app", "What you speak is under Languages", choose(
+            [(None, "Same as the computer"), *own_words.LANGUAGES.items()], own_words.chosen(), self.get_application().speak))
         looks = box(gap=6)
-        for name, text in (("white", "White"), ("black", "Black")):
+        for name, text in (("white", tr("White")), ("black", tr("Black"))):
             b = Gtk.Button(child=box(classes=(name[0],)), tooltip_text=text, hexpand=False)
             b.add_css_class("swatch")
             if name == self.current_look:
@@ -814,15 +822,15 @@ class Window(Adw.ApplicationWindow):
             auto.set_active(out == "enabled")
             auto.connect("notify::active", lambda s, _p: store.run(["systemctl", "--user", "enable" if s.get_active() else "disable", store.SERVICE], told))
         store.run(["systemctl", "--user", "is-enabled", store.SERVICE], ready)
-        check = button("Check", lambda: look(), "btn")
+        check = button(tr("Check"), lambda: look(), "btn")
 
         def look():
             check.set_sensitive(False)
             store.run([store.VOXTYPE, "check-update"], lambda ok, out: (check.set_sensitive(True), self.say(
-                "You have the newest version" if "latest version" in out else "A newer version is out" if ok else "Could not check now")))
+                tr("You have the newest version") if "latest version" in out else tr("A newer version is out") if ok else tr("Could not check now"))))
         row("refresh", "Engine updates", "Voxtype turns your voice into text", check)
-        row("bug", "Something is wrong", "Opens GitHub with your system and model filled in. You read it and send it yourself", button("Report", self.report, "btn"))
-        row("bulb", "I have an idea", None, button("Share", lambda: self.browse(store.issue("idea.yml")), "btn"))
+        row("bug", "Something is wrong", "Opens GitHub with your system and model filled in. You read it and send it yourself", button(tr("Report"), self.report, "btn"))
+        row("bulb", "I have an idea", None, button(tr("Share"), lambda: self.browse(store.issue("idea.yml")), "btn"))
         row("code", "Source code", "Wordkeep is free and open source, under the MIT licence", button("GitHub", lambda: self.browse(store.HOMEPAGE), "btn"))
         if shown[0]:
             page.append(label(f"Wordkeep {store.VERSION}", "sub", "small", margin_top=22))
@@ -832,7 +840,7 @@ class Window(Adw.ApplicationWindow):
             try:
                 launcher.launch_finish(result)
             except GLib.Error:
-                self.say("Could not open the browser")
+                self.say(tr("Could not open the browser"))
         Gtk.UriLauncher(uri=address).launch(self, None, opened)
 
     def report(self):
@@ -857,13 +865,13 @@ class Window(Adw.ApplicationWindow):
     def clear_all(self, parent):
         def yes():
             p.popdown()
-            store.run([store.VOXTYPE, "history", "clear", "--yes"], lambda ok, out: (self.reload(), self.fill_settings(), self.say("All deleted" if ok else "Could not delete them")))
-        p = self.pop(parent, box(label("Delete every dictation? This can’t be undone.", wrap=True, max_width_chars=30),
-                                 button("Delete all", yes, "btn", "bad"), vertical=True, gap=14, classes=("form",)))
+            store.run([store.VOXTYPE, "history", "clear", "--yes"], lambda ok, out: (self.reload(), self.fill_settings(), self.say(tr("All deleted") if ok else tr("Could not delete them"))))
+        p = self.pop(parent, box(label(tr("Delete every dictation? This can’t be undone."), wrap=True, max_width_chars=30),
+                                 button(tr("Delete all"), yes, "btn", "bad"), vertical=True, gap=14, classes=("form",)))
 
     def change_keys(self, parent, what=store.TALK):
-        hint = label("Press the new keys", "strong")
-        note = label("With Ctrl, Alt or Super, or an F key", "sub", "small", wrap=True, max_width_chars=32)
+        hint = label(tr("Press the new keys"), "strong")
+        note = label(tr("With Ctrl, Alt or Super, or an F key"), "sub", "small", wrap=True, max_width_chars=32)
         form = box(hint, note, vertical=True, gap=4, classes=("form",), focusable=True, width_request=280)
         p = self.pop(parent, form)
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
@@ -878,19 +886,19 @@ class Window(Adw.ApplicationWindow):
                 return True
             strong = mods & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)
             if not strong and not re.fullmatch(r"F\d+|Pause|Scroll_Lock", name):
-                note.set_text("Add Ctrl, Alt or Super, or you could not type that key any more")
+                note.set_text(tr("Add Ctrl, Alt or Super, or you could not type that key any more"))
                 return True
             accel = Gtk.accelerator_name(Gdk.keyval_to_lower(key), mods).replace("<Primary>", "<Control>")
             used = store.shortcut_taken(accel, what)
             if used:
-                note.set_text(f"Your desktop already uses those for “{used}”")
+                note.set_text(tr("Your desktop already uses those for “{used}”", used=used))
                 return True
             store.set_shortcut(accel, what)
             p.popdown()
             parent.set_child(self.keycaps(what))
             self.tile.mode = None
             self.tile.refresh()
-            self.say("Shortcut changed")
+            self.say(tr("Shortcut changed"))
             return True
         keys.connect("key-pressed", pressed)
         form.add_controller(keys)
@@ -909,11 +917,27 @@ class App(Adw.Application):
         # Above the user's own gtk.css, which recolours every libadwaita app.
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 50)
 
+    def gone(self, win):
+        if win is self.win:
+            self.win = None
+
+    def speak(self, code):
+        """The app in another language: a new window in the same place."""
+        store.set_pref("words", code)
+        own_words.load()
+        old = self.win
+        self.win = Window(self, "settings")
+        self.win.connect("destroy", self.gone)
+        self.win.settings_tabs.choose("App")
+        self.win.present()
+        old.on_close()
+        old.destroy()
+
     def do_command_line(self, line):
         page = next((a for a in line.get_arguments()[1:] if a in ("history", "names", "models", "settings")), None)
         if not self.win:
             self.win = Window(self, page or "history")
-            self.win.connect("destroy", lambda *_: setattr(self, "win", None))
+            self.win.connect("destroy", self.gone)
         elif page:
             self.win.go(page)
         self.win.present()

@@ -1,6 +1,7 @@
 """The languages a person dictates in: up to two at hand, one of them on, each with its own model."""
 import models
 import store
+from words import tr
 
 # code: (English name, its own name)
 NAMES = {
@@ -17,7 +18,7 @@ NAMES = {
 
 
 def name(code):
-    return NAMES.get(code, (code, code))[0]
+    return tr(NAMES.get(code, (code, code))[0])
 
 
 def speakers(code):
@@ -104,14 +105,14 @@ def choose(first, second, chosen, done):
         if not chosen.get(code):
             if code == first == old[0]:
                 continue  # an online service or a model of their own stays as it is
-            done(False, f"Choose a model for {name(code)}")
+            done(False, tr("Choose a model for {language}", language=name(code)))
             return
         if code not in chosen[code].speaks:
-            done(False, f"{chosen[code].title} does not speak {name(code)}")
+            done(False, tr("{model} does not speak {language}", model=chosen[code].title, language=name(code)))
             return
     for code in filter(None, (first, second)):
         if chosen.get(code) and not chosen[code].installed:
-            done(False, f"{chosen[code].title} is not downloaded yet")
+            done(False, tr("{model} is not downloaded yet", model=chosen[code].title))
             return
     changes = plain_changes(first, chosen[first]) if chosen.get(first) else []
     changes += [(f"profiles.{store.profile(code)}", None) for code in old[1:] if code != second]

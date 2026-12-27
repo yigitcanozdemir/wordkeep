@@ -16,6 +16,7 @@ from gi.repository import GLib
 
 import models
 import store
+from words import tr
 
 DATA = store.HOME / ".local/share/wordkeep"
 SOCKET = Path(GLib.get_user_runtime_dir()) / "wordkeep/tidy.sock"
@@ -83,7 +84,7 @@ def fetch(file, to, tell, stopped):
     have = part.stat().st_size if part.exists() else 0
     if have < file.size:
         if shutil.disk_usage(to.parent).free < file.size - have + 500 * 10**6:
-            raise OSError("There is not enough free space on the disk")
+            raise OSError(tr("There is not enough free space on the disk"))
         ask = urllib.request.Request(file.url, headers={"User-Agent": "Wordkeep", **({"Range": f"bytes={have}-"} if have else {})})
         with urllib.request.urlopen(ask, timeout=30) as r, open(part, "ab" if r.status == 206 else "wb") as f:
             have = f.tell()
@@ -99,7 +100,7 @@ def fetch(file, to, tell, stopped):
         right = hashlib.file_digest(f, "sha256").hexdigest() == file.sha256
     if not right:
         part.unlink()
-        raise OSError("The download was damaged. Please try again")
+        raise OSError(tr("The download was damaged. Please try again"))
     os.replace(part, to)
 
 
@@ -145,7 +146,7 @@ class Download:
         except Stopped:
             ok, message = False, ""
         except urllib.error.URLError:
-            ok, message = False, "The download could not be reached. Try again to go on where it ended"
+            ok, message = False, tr("The download could not be reached. Try again to go on where it ended")
         except Exception as e:  # the person must see a failure, whatever it was
             ok, message = False, str(e)[:140]
 
@@ -249,7 +250,7 @@ def use(m, done):
             start(old)
         else:
             stop()
-        return False, f"{m.title} did not start on this computer"
+        return False, tr("{model} did not start on this computer", model=m.title)
     models.background(work, done)
 
 

@@ -11,6 +11,7 @@ import threading
 from pathlib import Path
 
 import store
+from words import tr
 
 SENTENCES = {
     "en": ("I talked about {} yesterday.", "We really like {} here.", "Tell me more about {} please."),
@@ -101,7 +102,7 @@ class Recording:
             self.proc.wait(timeout=5)
             r = subprocess.run([store.VOXTYPE, "-q", *store.engine_words(), "transcribe", str(self.path)], capture_output=True, text=True, timeout=60)
             if r.returncode:
-                raise RuntimeError((r.stderr.strip().splitlines() or ["The speech model did not answer"])[-1][:140])
+                raise RuntimeError((r.stderr.strip().splitlines() or [tr("The speech model did not answer")])[-1][:140])
             # The command says what it does first; the text follows after an empty line.
             return re.split(r"\n\s*\n", r.stdout.strip())[-1].strip()
         finally:

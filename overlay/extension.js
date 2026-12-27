@@ -26,11 +26,17 @@ const BRIDGE = program('voxtype-audio-bridge');
 const BARS = 18;
 const BAR_MAX = 26;
 const FROM_BOTTOM = 72;
-const MESSAGES = {
-    no_speech: 'No speech heard',
-    no_input: 'Microphone is silent',
-    error: 'Transcription failed',
-    output_failed: 'Could not paste',
+const WORDS = {
+    en: {
+        no_speech: 'No speech heard', no_input: 'Microphone is silent', error: 'Transcription failed',
+        output_failed: 'Could not paste', limit: 'Time limit reached', writing: 'Writing',
+        cancel: 'Cancel', stop: 'Stop and paste',
+    },
+    tr: {
+        no_speech: 'Ses duyulmadı', no_input: 'Mikrofondan ses gelmiyor', error: 'Yazıya dökülemedi',
+        output_failed: 'Yapıştırılamadı', limit: 'Süre doldu', writing: 'Yazıyor',
+        cancel: 'Vazgeç', stop: 'Bitir ve yapıştır',
+    },
 };
 
 export default class DictationPill extends Extension {
@@ -78,11 +84,11 @@ export default class DictationPill extends Extension {
 
     _build() {
         this._pill = new St.BoxLayout({style_class: 'dictation-bar-box', reactive: true, visible: false});
-        this._cancel = this._button(new St.Icon({icon_name: 'window-close-symbolic', icon_size: 16}), 'cancel', 'Cancel');
+        this._cancel = this._button(new St.Icon({icon_name: 'window-close-symbolic', icon_size: 16}), 'cancel', this._words().cancel);
         this._stop = this._button(new St.Widget({
             style_class: 'dictation-stop-mark',
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
-        }), 'stop', 'Stop and paste');
+        }), 'stop', this._words().stop);
         this._stop.add_style_class_name('stop');
         this._block = new St.BoxLayout({style_class: 'dictation-block', y_align: Clutter.ActorAlign.CENTER});
         this._wave = new St.BoxLayout({style: 'spacing: 4px;', y_align: Clutter.ActorAlign.CENTER, height: BAR_MAX});
@@ -140,11 +146,29 @@ export default class DictationPill extends Extension {
         }
     }
 
+    _choices() {
+        try {
+            const [, bytes] = GLib.file_get_contents(PREFS);
+            return JSON.parse(new TextDecoder().decode(bytes)) ?? {};
+        } catch {
+            return {};
+        }
+    }
+
+    // The language of the app: what was picked there, or that of the computer. The same rule as language() in app/words.py.
+    _ours() {
+        const code = this._choices().words ?? GLib.get_language_names()[0].split('_')[0];
+        return code in WORDS ? code : 'en';
+    }
+
+    _words() {
+        return WORDS[this._ours()];
+    }
+
     // {now, two}: the language that is on, and whether there is another to swap to.
     _spoken() {
         try {
-            const [, bytes] = GLib.file_get_contents(PREFS);
-            const {pair, now} = JSON.parse(new TextDecoder().decode(bytes)).languages;
+            const {pair, now} = this._choices().languages;
             return {now: String(now), two: pair.length > 1};
         } catch {
             return {now: 'en', two: false};
@@ -160,7 +184,7 @@ export default class DictationPill extends Extension {
             return;
         let name = now.toUpperCase();
         try {
-            name = new Intl.DisplayNames(['en'], {type: 'language'}).of(now);
+            name = new Intl.DisplayNames([this._ours()], {type: 'language'}).of(now);
         } catch {
             // The code will do.
         }
@@ -206,7 +230,7 @@ export default class DictationPill extends Extension {
         } else {
             this._stopLevels();
             this._show(false);
-            this._text.text = 'Writing';
+            this._text.text = this._words().writing;
         }
     }
 
@@ -243,7 +267,7 @@ export default class DictationPill extends Extension {
             try {
                 const o = JSON.parse(this._load('outcome.json'));
                 if (Date.now() - o.at_ms < 5000)
-                    message = o.limit_reached ? 'Time limit reached' : MESSAGES[o.outcome];
+                    message = this._words()[o.limit_reached ? 'limit' : o.outcome];
             } catch {
                 // No outcome file: nothing to say.
             }
