@@ -99,14 +99,20 @@ class Recording:
         return max((abs(v) for v in struct.unpack(f"<{len(sound) // 2}h", sound)), default=0) / 32768
 
     def drop(self):
-        if self.proc.poll() is None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(1)  # one that only just started would make the file again after it is deleted
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
         self.path.unlink(missing_ok=True)
         self.pending.discard(self)
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            self.last = threading.Thread(target=self.gone)  # the app does not end before it, and the window does not wait for it
+            self.last.start()
+
+    def gone(self):
+        """A recorder that had only just started makes the file again while it ends."""
+        try:
+            self.proc.wait(2)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+        self.path.unlink(missing_ok=True)
 
     @classmethod
     def drop_all(cls):

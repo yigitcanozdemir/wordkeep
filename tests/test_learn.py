@@ -82,7 +82,7 @@ class RecordingIsDeleted(unittest.TestCase):
     def test_when_the_app_closes(self):
         r = learn.Recording()
         learn.Recording.drop_all()
-        r.proc.wait(5)
+        r.last.join(5)
         self.assertFalse(r.path.exists())
         self.assertFalse(learn.Recording.pending)
 
