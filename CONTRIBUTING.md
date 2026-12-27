@@ -25,6 +25,7 @@ A change that breaks one of these will not be merged:
 ```sh
 python3 app/wordkeep.py       # the app, with your own history
 scripts/check.sh              # everything that must pass
+scripts/lint.sh               # looks for mistakes; the file says how to get its tools
 scripts/shots.sh /tmp/shots   # pictures of every page, in a hidden desktop with made-up data
 ```
 
