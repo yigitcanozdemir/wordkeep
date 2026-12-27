@@ -1,0 +1,44 @@
+# A tag such as v0.1.0 builds the package and tries it on clean systems. It may only read the repository, so it publishes nothing:
+# packaging/draft-release.sh, run by the maintainer, turns the result into a draft.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-gi wamerican
+      - name: The tag, the version and the notes belong together
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git merge-base --is-ancestor HEAD origin/main || { echo "The tag is not on main" >&2; exit 1; }
+          packaging/release-notes.sh "$TAG"
+      - run: PATH=/usr/bin:$PATH scripts/check.sh
+      - run: packaging/build-deb.sh
+      - name: Install it on clean systems
+        run: |
+          for system in ubuntu:26.04 debian:testing-slim; do
+            docker run --rm -v "$PWD:/w:ro" "$system" sh -c 'sh /w/packaging/test-install.sh /w/dist/wordkeep_*_amd64.deb'
+          done
+      - run: cd dist && sha256sum wordkeep_*_amd64.deb | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: |
+            dist/wordkeep_*_amd64.deb
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
