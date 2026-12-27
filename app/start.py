@@ -1,4 +1,6 @@
 """The first start on a new computer: settings, names file, shortcut, bar and service. It only adds what is missing."""
+import json
+
 import models
 import store
 
@@ -52,8 +54,12 @@ enabled = false
 [history]
 enabled = true
 retention_days = 30
-"""
 
+[vad]
+enabled = true  # writes nothing when nobody spoke
+backend = "whisper"
+model = {detector}
+"""
 
 _made = []  # the settings this start wrote
 
@@ -73,7 +79,7 @@ def write_settings(engine, model, code="en"):
         if not store.set_languages([code], code):  # also for English: an earlier try may have left another one
             return False
         _made.append(CONFIG.format(
-            engine=engine, model=model, code=code, language="" if engine == "parakeet" else f'language = "{code}"\n',
+            engine=engine, model=model, code=code, detector=json.dumps(str(models.DETECTOR), ensure_ascii=False), language="" if engine == "parakeet" else f'language = "{code}"\n',
             cleanup=store.CLEANUP if code == "en" else f"{store.CLEANUP} --language {code}"))
         store.write(store.CONFIG, _made[-1])
     return True

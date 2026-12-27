@@ -22,6 +22,19 @@ class FirstStart(unittest.TestCase):
         point.start()
         self.addCleanup(point.stop)
 
+    def test_older_settings_notice_silence_too(self):
+        store.CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        ours = f'[vad]\nmodel = "{start.models.DETECTOR}"'
+        for text, state, names in (('engine = "whisper"', "idle", ["vad.enabled", "vad.backend", "vad.model", "output.notification.on_no_speech"]),
+                                   ("[output.notification]\non_no_speech = true", "idle", ["vad.enabled", "vad.backend", "vad.model"]),
+                                   ('[vad]\nmodel = "/old/silero-vad.bin"', "idle", ["vad.model", "output.notification.on_no_speech"]),
+                                   (ours, "idle", None), ("[vad]\nenabled = false", "idle", None), ('engine = "whisper"', "off", None)):
+            store.CONFIG.write_text(text)
+            with mock.patch.object(start.models, "_applied", return_value=(True, "")) as applied, mock.patch.object(store, "state", return_value=state), \
+                    mock.patch.object(start.models, "background", lambda work, done: done(*work())):
+                start.models.notice_silence(lambda *_: None)
+            self.assertEqual([k for k, _v in applied.call_args[0][0]] if applied.called else None, names, text)
+
     def test_new_settings_are_valid_and_complete(self):
         start.write_settings("cohere", "a-model.gguf")
         c = store.config()
@@ -29,6 +42,8 @@ class FirstStart(unittest.TestCase):
         self.assertEqual(c["output"]["post_process"]["command"], store.CLEANUP)
         self.assertEqual(store.names(), {})
         self.assertEqual(store.prefs()["cleanup"], {"kind": "rules"})
+        self.assertTrue(c["vad"]["enabled"] and Path(c["vad"]["model"]).exists())
+        self.assertEqual(c["output"]["notification"], {"on_transcription": False, "on_no_speech": False})  # no message for every dictation
 
     def test_nothing_that_exists_is_overwritten(self):
         store.CONFIG.parent.mkdir(parents=True, exist_ok=True)

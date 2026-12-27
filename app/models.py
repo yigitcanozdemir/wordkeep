@@ -279,6 +279,25 @@ def use_microphone(name, done):
     background(work, done)
 
 
+# Silero, 0.9 MB, comes with the app: it hears whether anybody spoke. Without it the speech models write "Okay" for silence.
+DETECTOR = Path(__file__).resolve().with_name("silero-vad.bin")
+
+
+def notice_silence(done):
+    """For settings from before Wordkeep did this, and when the app has moved. What somebody chose stays."""
+    def work():
+        with _one:
+            c = store.config()
+            now = c.get("vad")
+            model = Path((now or {}).get("model") or "")
+            ours = model.name == DETECTOR.name and not model.exists()  # the app was there before
+            if not c or (now is not None and not ours) or not _idle() or store.state() in ("off", "stopped"):
+                return True, ""  # a dictation that is switched off is not switched on for this
+            quiet = [] if "on_no_speech" in c.get("output", {}).get("notification", {}) else [("output.notification.on_no_speech", "false")]
+            return _applied([("vad.enabled", "true"), ("vad.backend", "whisper"), ("vad.model", str(DETECTOR)), *quiet][2 * ours:], False)
+    background(work, done)
+
+
 def put_back(settings):
     """The settings as they were, when a later step of the same change failed."""
     store.write(store.CONFIG, settings)

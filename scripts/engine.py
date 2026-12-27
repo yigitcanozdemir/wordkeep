@@ -22,6 +22,7 @@ import time
 import urllib.request
 import wave
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 REAL_HOME = Path.home()
@@ -93,6 +94,7 @@ def main():
     (tmp / "bin/systemctl").write_text(f'''#!/bin/sh
 case "$2" in
 restart) [ -f {tmp}/pid ] && kill "$(cat {tmp}/pid)" 2>/dev/null; sleep .3; rm -f {run}/voxtype/state
+    export DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent  # no icons or messages on the real desktop
     setsid {VOXTYPE} -q daemon >>{tmp}/daemon.log 2>&1 & echo $! >{tmp}/pid ;;
 is-active) kill -0 "$(cat {tmp}/pid)" 2>/dev/null && echo active || echo failed ;;
 esac
@@ -112,7 +114,9 @@ esac
         tests(home, run, wav, f"http://127.0.0.1:{server.server_port}/v1")
     finally:
         if (tmp / "pid").exists():
-            subprocess.run(["kill", (tmp / "pid").read_text().strip()], capture_output=True)
+            pid = (tmp / "pid").read_text().strip()
+            subprocess.run(["kill", pid], capture_output=True)
+            subprocess.run(["timeout", "10", "tail", f"--pid={pid}", "-f", "/dev/null"])  # it writes into the folder until it ends
         subprocess.run(["pactl", "unload-module", sink], env=real)
         if not all(results) and (tmp / "daemon.log").exists():
             print("--- engine log\n" + (tmp / "daemon.log").read_text()[-1500:])
@@ -133,7 +137,7 @@ def tests(home, run, wav, address):
     conf = home / ".config/voxtype/config.toml"
     conf.write_text('engine = "whisper"\nstate_file = "auto"\n\n[hotkey]\nenabled = false\n\n[audio]\ndevice = "default"\nsample_rate = 16000\n'
                     'max_duration_secs = 60\n\n[whisper]\nmodel = "base.en"\n\n[output]\nmode = "paste"\n\n[output.notification]\non_transcription = false\n\n'
-                    '[history]\nenabled = true\n')
+                    '[history]\nenabled = true\n\n[tray]\nenabled = false\n')
     sys.path.insert(0, str(ROOT / "app"))
     sys.dont_write_bytecode = True
     import models
@@ -174,7 +178,10 @@ def tests(home, run, wav, address):
             time.sleep(.02)
         live = store.state()
         time.sleep(.3)
-        subprocess.run(["pw-play", "--target", SINK, str(sound)], timeout=seconds + 10)
+        if sound:
+            subprocess.run(["pw-play", "--target", SINK, str(sound)], timeout=seconds + 10)
+        else:
+            time.sleep(seconds)
         time.sleep(.3)
         t = time.monotonic()
         vox("record", "stop")
@@ -252,6 +259,15 @@ def tests(home, run, wav, address):
             link.rmdir()
             link.symlink_to(side / "first")
             models._apply([("engine", m.engine), (f"{m.engine}.model", m.name), ("whisper.mode", "local")], False)
+            done = []
+            with mock.patch.object(models, "background", lambda work, then: then(*work())):
+                models.notice_silence(lambda *a: done.append(a))
+            ok = done[0][0] and store.config()["vad"]["model"] == str(models.DETECTOR)
+            history = home / ".local/share/voxtype/history"
+            before = sum(f.read_text().count('"no_speech"') for f in history.glob("*.jsonl"))
+            short = [dictate(None, s)[:2] for s in (.3, .3, .8, 1.5)]
+            heard = sum(f.read_text().count('"no_speech"') for f in history.glob("*.jsonl")) - before
+            check("writes nothing when nobody spoke", ok and short == [("recording", "")] * 4 and heard == 4, f"{heard} of 4 recordings had no speech")
             (side / "second").mkdir()
             t = time.monotonic()
             ok, why = place.move(side / "second", lambda _part: None)
