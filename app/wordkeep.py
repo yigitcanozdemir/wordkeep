@@ -308,6 +308,8 @@ class Window(Adw.ApplicationWindow):
         """The sidebar beside the page, or its icons above it. Neither during the first start."""
         self.narrow = narrow
         self.settings_tabs.narrow(narrow)
+        if self.models_page.speech:
+            self.models_page.speech.narrow(narrow)
         self.side.set_visible(not narrow and not self.new_here)
         self.small_nav.set_visible(narrow and not self.new_here)
         self.small_online.set_visible(self.small_nav.get_visible() and any(self.online()))
@@ -335,7 +337,7 @@ class Window(Adw.ApplicationWindow):
         self.days = box(vertical=True, gap=2)
         days = Gtk.ScrolledWindow(child=self.days, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
         top = Gtk.WindowHandle(child=box(Mark(34), label("Wordkeep", "brand"), gap=9, margin_start=10, margin_top=14, margin_bottom=16))
-        side = box(top, *(self.nav_button(key, tr(text), icon) for key, text, icon in self.PAGES), vertical=True, gap=3, width_request=212, hexpand=False,
+        side = box(top, *(self.nav_button(key, tr(text), icon) for key, text, icon in self.PAGES), vertical=True, gap=3, width_request=232, hexpand=False,
                    margin_start=12, margin_end=12, margin_bottom=14)
         self.days_title = label(tr("Days"), "sub", "small", "strong", margin_start=12, margin_top=22, margin_bottom=6)
         side.append(self.days_title)
@@ -355,8 +357,13 @@ class Window(Adw.ApplicationWindow):
         title = m if kind == "other" else m.title
         (voice, text), place = self.online(), models.where()
         logo = Icon("server", 22) if getattr(m, "id", "") == "custom" else Logo(getattr(m, "logo", None) or getattr(m, "id", ""), title, 22)
-        end = [Icon("globe", 18), label(tr("Online"), "small")] if voice or text else [Icon("chip", 18)]
-        self.foot.set_child(box(logo, label(title, "strong", hexpand=True, ellipsize=Pango.EllipsizeMode.END), *([label(store.language().upper(), "tag")] if len(store.pair()) > 1 else []), box(*end, gap=5, classes=("sub",)), gap=11))
+        two = len(store.pair()) > 1
+        # The name never asks for more room, so the sidebar is as wide with one language as with the other.
+        name = box(label(title, "strong", ellipsize=Pango.EllipsizeMode.END, max_width_chars=1, hexpand=True), vertical=True, hexpand=True, valign=Gtk.Align.CENTER)
+        if voice or text:
+            name.append(box(Icon("globe", 14), label(tr("Online"), "small"), gap=5, classes=("sub",)))
+        end = label(store.language().upper(), "tag", valign=Gtk.Align.CENTER) if two else box(Icon("chip", 18), classes=("sub",), visible=not (voice or text))
+        self.foot.set_child(box(logo, name, end, gap=11))
         self.foot.set_tooltip_text(tr("{model}, online" if voice else "{model} on this computer, and your text is tidied online" if text else f"{{model}}, on your {place}" if place else "{model}, on this computer", model=title))
         self.small_online.set_visible(self.small_nav.get_visible() and (voice or text))
 

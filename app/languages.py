@@ -41,6 +41,22 @@ def best(code, pc):
     return next((m for engine in order for m in sorted(fits, key=lambda m: m.size, reverse=strong and engine == "gguf") if m.engine == engine), None)
 
 
+def picks(codes, before, now, pc):
+    """{code: model} for the languages chosen in Settings. before: (codes, {code: model}) as saved.
+    A language that was at hand keeps its model. None is an online service or a model of the person's own, which only the first language can have."""
+    old, saved = before
+    if list(codes) == list(old):
+        return dict(saved)
+    return {code: saved.get(code) or (None if code == codes[0] == old[0] else now.get(code) or (pc and best(code, pc))) for code in codes if code}
+
+
+def instead(code, m):
+    """What to offer beside a download of m: the biggest model that is here already, else the smallest there is. None when that is m itself."""
+    fits = speakers(code)
+    other = max((x for x in fits if x.installed), key=lambda x: x.size, default=None) or min(fits, key=lambda x: x.size)
+    return None if other is m else other
+
+
 def model(code, c=None):
     """The model a language uses now, or None."""
     c = c if c is not None else store.config()
@@ -51,9 +67,9 @@ def model(code, c=None):
     return next((m for m in models.LOCAL if (m.engine, m.name) == (p.get("engine"), p.get("model"))), None)
 
 
-def current(c=None):
-    """Like models.current(), for the language that is on."""
-    code = store.language()
+def current(c=None, code=None):
+    """Like models.current(), for the language that is on or another one at hand."""
+    code = code or store.language()
     if code == store.pair()[0]:
         return models.current(c)
     m = model(code, c)
@@ -65,13 +81,13 @@ def used(m):
     return any(model(code) is m for code in store.pair())
 
 
-def use(m, done):
-    """Another model for the language that is on."""
-    codes = store.pair()
+def use(m, done, code=None):
+    """Another model for the language that is on, or for another one at hand."""
+    codes, code = store.pair(), code or store.language()
     if len(codes) == 1:
         choose(codes[0], None, {codes[0]: m}, done)
     else:
-        choose(*codes, {**{code: model(code) for code in codes}, store.language(): m}, done)
+        choose(*codes, {**{c: model(c) for c in codes}, code: m}, done)
 
 
 def tidies(code=None, c=None):

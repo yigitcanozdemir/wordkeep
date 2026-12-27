@@ -63,6 +63,36 @@ class Models(Base):
         apply.assert_not_called()
         self.assertEqual(said, [(False, "Cohere 2.0 does not speak Turkish")])
 
+    def test_a_language_picked_again_keeps_its_model(self):
+        mine = next(m for m in models.LOCAL if m.name == "large-v3-turbo")
+        before = (["en", "tr"], {"en": None, "tr": QWEN})  # English online
+        away = languages.picks(["en", "de"], before, before[1], BIG)
+        self.assertEqual(away, {"en": None, "de": languages.best("de", BIG)})
+        self.assertEqual(languages.picks(["en", "tr"], before, away, BIG), before[1])
+        self.assertEqual(languages.picks(["fr", "en"], before, away, BIG)["en"], COHERE)  # an online service is only for the first
+        self.assertEqual(languages.picks(["en", "tr"], (["en", "tr"], {"en": COHERE, "tr": None}), {}, BIG)["tr"], None)  # untouched, whatever it is
+        self.assertEqual(languages.picks(["en", None], (["en", None], {"en": mine}), {}, None), {"en": mine})
+
+    def test_no_big_download_is_forced(self):
+        turbo = languages.best("tr", BIG)
+        with mock.patch.object(type(QWEN), "installed", property(lambda m: m in (QWEN, COHERE))):
+            self.assertIs(languages.instead("tr", turbo), QWEN)
+        with mock.patch.object(type(QWEN), "installed", property(lambda m: False)):
+            small = languages.instead("tr", turbo)
+            self.assertLess(small.size, turbo.size)
+            self.assertIn("tr", small.speaks)
+            self.assertIsNone(languages.instead("tr", small))
+
+    def test_a_model_for_the_language_that_is_not_on(self):
+        """Whichever is on, the other one keeps its model, and nothing swaps."""
+        turbo, asked = next(m for m in models.LOCAL if m.name == "large-v3-turbo"), []
+        with mock.patch.object(store, "pair", return_value=["en", "tr"]), mock.patch.object(store, "language", return_value="en"), \
+                mock.patch.object(languages, "model", lambda code: {"en": COHERE, "tr": QWEN}[code]), \
+                mock.patch.object(languages, "choose", lambda *a: asked.append(a[:3])):
+            languages.use(turbo, None, "tr")
+            languages.use(turbo, None)
+        self.assertEqual(asked, [("en", "tr", {"en": COHERE, "tr": turbo}), ("en", "tr", {"en": turbo, "tr": QWEN})])
+
     def test_the_second_language_is_a_profile(self):
         c = dict(languages.profile_changes("tr", QWEN, True))
         self.assertEqual(c["profiles.wordkeep-tr.engine"], "gguf")
