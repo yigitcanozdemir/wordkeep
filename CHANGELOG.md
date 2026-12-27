@@ -7,5 +7,6 @@
 - Models: download, switch and delete them in the app, with a suggestion for this computer
 - Ten online services with your own key, for speech, and four of them for the clean-up
 - Misheard words as tags, with no commas to type
+- Report a problem or share an idea from Settings
 - A hamster
 - Clean-up that drops stutters and fixes names without rewording

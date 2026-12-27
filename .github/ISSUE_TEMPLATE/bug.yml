@@ -19,11 +19,11 @@ body:
     id: system
     attributes:
       label: Your system
-      placeholder: Ubuntu 26.04, GNOME 50, Wayland, RTX 3090 Ti
+      placeholder: Ubuntu 26.04, GNOME 50, Wayland, NVIDIA RTX 4070
     validations:
       required: true
   - type: input
     id: engine
     attributes:
-      label: Voxtype version and speech model
-      placeholder: 1.4.3, Cohere 2.0
+      label: Versions and speech model
+      placeholder: Wordkeep 0.1.0, Voxtype 1.4.3, Cohere 2.0
