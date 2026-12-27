@@ -192,7 +192,7 @@ StartLimitIntervalSec=60
 StartLimitBurst=3
 
 [Service]
-ExecStart="{program}" -m "{model}" --host %t/wordkeep/tidy.sock -c 4096 -np 1 --jinja --reasoning-budget 0 --no-ui --no-slots --offline
+ExecStart="{program}" -m "{model}" --host %t/wordkeep/tidy.sock -c 4096 -np 1 --jinja --reasoning-budget 0 --no-ui --no-slots --offline{rest}
 Restart=on-failure
 RestartSec=3
 RuntimeDirectory=wordkeep
@@ -206,6 +206,14 @@ Environment=__GL_SHADER_DISK_CACHE_PATH=%h/.cache/wordkeep __GL_SHADER_DISK_CACH
 [Install]
 WantedBy=graphical-session.target
 """
+
+
+REST = 600  # seconds without a dictation
+
+
+def settings(m):
+    """The service for one model. It sleeps by itself, and app/keep.py wakes it when a recording starts."""
+    return SETTINGS.format(program=PROGRAM, model=m.file, rest=f" --sleep-idle-seconds {REST}" if store.rests() else "")
 
 
 class Line(http.client.HTTPConnection):
@@ -230,7 +238,7 @@ def start(m):
     """Writes the service, starts it and waits until it has answered once: the very first answer can take half a minute."""
     UNIT.parent.mkdir(parents=True, exist_ok=True)
     (store.HOME / ".cache/wordkeep").mkdir(parents=True, exist_ok=True)
-    store.write(UNIT, SETTINGS.format(program=PROGRAM, model=m.file))
+    store.write(UNIT, settings(m))
     models._run(["systemctl", "--user", "reset-failed", SERVICE])  # fails when it never failed
     if not all(models._run(["systemctl", "--user", *what])[0] for what in (["daemon-reload"], ["enable", SERVICE], ["restart", SERVICE])):
         return False

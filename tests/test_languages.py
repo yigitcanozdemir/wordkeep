@@ -155,6 +155,45 @@ class Tidying(Base):
         self.assertEqual(languages.online(c), (True, True))
 
 
+class Resting(Base):
+    """The models leave the memory between dictations, when the person wants that."""
+    def switch(self, on, config, start=True):
+        store.set_pref("free_memory", not on)
+        store.write(store.CONFIG, config)
+        self.addCleanup(store.CONFIG.unlink, missing_ok=True)
+        said = []
+        with mock.patch.object(models, "_applied", return_value=(True, "")) as apply, mock.patch.object(models, "background", lambda work, done: done(*work())), \
+                mock.patch.object(models, "_restart", return_value=True), mock.patch.object(languages.tidy, "start", return_value=start):
+            languages.free_memory(on, lambda ok, _why: said.append(ok))
+        return said[0], apply.call_args.args[0] if apply.called else []
+
+    def test_each_engine_in_use_and_no_model_of_theirs_is_replaced(self):
+        store.set_languages(["en", "tr"], "en")
+        turkish = f'[profiles.wordkeep-tr]\nengine = "gguf"\nmodel = "{QWEN.name}"\n'
+        self.assertEqual(self.switch(True, f'engine = "cohere"\n[cohere]\nmodel = "{COHERE.name}"\n{turkish}'),
+                         (True, [("cohere.on_demand_loading", "true"), ("gguf.model", QWEN.name), ("gguf.on_demand_loading", "true")]))
+        self.assertTrue(store.rests())
+        own = self.switch(True, f'engine = "gguf"\n[gguf]\nmodel = "my-own.gguf"\n{turkish}')[1]
+        self.assertNotIn("gguf.model", dict(own))
+        self.assertEqual(self.switch(True, 'engine = "deepgram"\n')[1], [])
+
+    def test_off_takes_it_away_again(self):
+        store.set_languages(["en"], "en")
+        self.assertEqual(self.switch(False, 'engine = "cohere"\n[cohere]\non_demand_loading = true\n[whisper]\nmodel = "small"\n'), (True, [("cohere.on_demand_loading", None)]))
+        self.assertFalse(store.rests())
+
+    def test_a_clean_up_model_that_does_not_start_with_it_brings_the_old_way_back(self):
+        store.set_languages(["en"], "en")
+        store.set_pref("cleanup", {"kind": "own", "model": languages.tidy.MODELS[0].name})
+        self.assertFalse(self.switch(True, 'engine = "cohere"\n', start=False)[0])
+        self.assertFalse(store.rests())
+
+    def test_the_clean_up_model_sleeps_only_then(self):
+        for on in (True, False):
+            store.set_pref("free_memory", on)
+            self.assertEqual("--sleep-idle-seconds" in languages.tidy.settings(languages.tidy.MODELS[0]), on)
+
+
 class Reading(Base):
     def test_a_local_second_language_never_goes_where_the_first_one_goes(self):
         store.set_languages(["en", "tr"], "tr")

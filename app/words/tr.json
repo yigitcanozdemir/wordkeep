@@ -177,6 +177,8 @@
   "Delete every dictation? This can’t be undone.": "Bütün dikteler silinsin mi? Bu geri alınamaz.",
   "All deleted": "Hepsi silindi",
   "Could not delete them": "Silinemedi",
+  "Free memory when not in use": "Kullanmadığında belleği boşalt",
+  "Models load again while you talk. With some, your text comes a few seconds later": "Modeller sen konuşurken yeniden yüklenir. Bazılarında yazı birkaç saniye geç gelebilir",
   "Look": "Görünüm",
   "White": "Beyaz",
   "Black": "Siyah",

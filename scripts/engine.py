@@ -219,6 +219,10 @@ def tests(home, run, wav, address):
     text = vox("transcribe", str(long), timeout=120).stdout
     text = text[text.lower().find("and so"):]
     check("does not loop or stop in a long recording", .93 <= len(words(text)) / (len(words(SAID)) * 20) <= 1.05, f"220 s in {time.monotonic() - t:.1f} s")
+    ok, why = models._apply([(f"{m.engine}.on_demand_loading", "true")], False)
+    text = dictate(wav, 11)[1]
+    check("frees the memory between dictations and still hears the words", ok and right(text, SAID) >= .95, why or f"{right(text, SAID):.0%} right")
+    models._apply([(f"{m.engine}.on_demand_loading", None)], False)
 
     # an online service, with a wrong and a right key
     own = next(o for o in models.ONLINE if o.id == "custom")
