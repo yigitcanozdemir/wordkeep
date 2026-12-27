@@ -48,6 +48,7 @@ class ReadPage(Gtk.Box):
         if store.state() not in ("idle", "off", "stopped"):
             self.win.say(tr("Finish your dictation first"))
             return
+        self.code, self.engine = store.language(), store.engine_words()
         self.steps = [(name, s) for name in self.chosen for s in learn.sentences()]
         self.at, self.waiting, self.failed = 0, 0, ""
         self.forms, self.unclear = {name: [] for name in self.chosen}, []
@@ -70,7 +71,7 @@ class ReadPage(Gtk.Box):
         self.next_button.set_sensitive(True)
         self.next_button.grab_focus()
         try:
-            self.recording = learn.Recording()
+            self.recording = learn.Recording(self.engine)
         except OSError:
             self.win.say(tr("Could not open the microphone"))
             self.choose()
@@ -140,10 +141,10 @@ class ReadPage(Gtk.Box):
     def show_result(self):
         empty(self)
         self.append(label(tr("How your names came out"), "h1", wrap=True))
-        judge, self.meaning = models.judges(), {}
+        judge, self.meaning = models.judges(self.code), {}
         rows = box(vertical=True, margin_top=20)
         for i, name in enumerate(self.chosen):
-            unusual, common = learn.sort(self.forms[name])
+            unusual, common = learn.sort(self.forms[name], self.code)
             right = "" in self.forms[name]
             side = box(gap=6, valign=Gtk.Align.CENTER)
             for form in unusual + common:
@@ -174,7 +175,7 @@ class ReadPage(Gtk.Box):
         self.append(ends)
 
     def save(self, stay=False):
-        added = sum(learn.keep(n, self.forms[n], self.meaning[n].get_text() if n in self.meaning else "") for n in self.chosen if self.forms[n])
+        added = sum(learn.keep(n, self.forms[n], self.meaning[n].get_text() if n in self.meaning else "", self.code) for n in self.chosen if self.forms[n])
         self.win.names_changed()
         self.win.say(tr("Learned {n} way you say them" if added == 1 else "Learned {n} ways you say them", n=added) if added else tr("Nothing new to learn"))
         if not stay:

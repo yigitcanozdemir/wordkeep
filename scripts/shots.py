@@ -121,7 +121,10 @@ def window():
     def reading():
         class Quiet:  # no microphone in a hidden desktop
             level = staticmethod(lambda: random.random() ** 3 * .5)
-            drop = staticmethod(lambda: None)
+            drop = drop_all = staticmethod(lambda: None)
+
+            def __init__(self, *_):
+                pass
         learn.Recording = Quiet
         app.win.read_page.begin()
 
@@ -167,6 +170,13 @@ def window():
                 w = w.get_next_sibling()
         find(app.win.settings_body).emit("activate")
 
+    def online_text():
+        """The voice stays here and the text is tidied by a service: the window has to say so."""
+        with open(store.CONFIG, "a") as f:
+            f.write('post_process_command = "cleanup.py --language tr"\n')
+        store.set_pref("cleanup", {"kind": "online", "service": "groq", "model": "llama-3.1-8b-instant"})
+        app.win.prefs_seen()
+
     def tab(tabs, key):
         app.win.popover and app.win.popover.popdown()
         tabs.choose(key)
@@ -174,7 +184,7 @@ def window():
     steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
              ("models-online", lambda: tab(pages(), "online")), ("key", key_form), ("models-tidy", lambda: tab(pages(), "tidy")),
              ("settings", lambda: app.win.go("settings")), ("settings-languages", two), ("settings-pick", pick), ("settings-writing", lambda: tab(sets(), "Writing")),
-             ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("welcome", lambda: app.win.welcome(True)), ("welcome-names", welcome_names),
+             ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("online-text", online_text), ("welcome", lambda: app.win.welcome(True)), ("welcome-names", welcome_names),
              ("listening", lambda: (app.win.welcome(False), live()))]
     at = 1500
     for what, act in steps:

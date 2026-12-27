@@ -14,6 +14,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import store  # noqa: E402
 import models  # noqa: E402
+import learn  # noqa: E402
 import start  # noqa: E402
 from draw import DayStrip, Icon, Logo, Mark, Tabs, Voice  # noqa: E402
 import languages  # noqa: E402
@@ -255,8 +256,9 @@ class Window(Adw.ApplicationWindow):
         self.stack.add_named(self.scroll(self.read_page), "read")
         self.welcome_page = WelcomePage(self)
         self.stack.add_named(self.scroll(self.welcome_page), "welcome")
-        self.small_nav = box(*(self.nav_button(k, t, i, short=True) for k, t, i in self.PAGES), gap=4, visible=False)
-        bar = box(self.small_nav, box(hexpand=True), Gtk.WindowControls(side=Gtk.PackType.END), margin_start=12, margin_end=10, margin_top=8)
+        self.small_nav = box(*(self.nav_button(k, tr(t), i, short=True) for k, t, i in self.PAGES), gap=4, visible=False)
+        self.small_online = box(Icon("globe", 18), label(tr("Online"), "small"), gap=5, classes=("sub",), margin_end=8, visible=False, valign=Gtk.Align.CENTER)
+        bar = box(self.small_nav, box(hexpand=True), self.small_online, Gtk.WindowControls(side=Gtk.PackType.END), margin_start=12, margin_end=10, margin_top=8)
         sheet = box(Gtk.WindowHandle(child=bar), self.stack, vertical=True, hexpand=True, overflow=Gtk.Overflow.HIDDEN, classes=("sheet",))
         self.side = self.sidebar()
         self.toasts = Adw.ToastOverlay(child=box(self.side, sheet))
@@ -271,7 +273,7 @@ class Window(Adw.ApplicationWindow):
         keys.connect("key-pressed", self.on_key)
         self.add_controller(keys)
         self.show_model()
-        self.watches = [store.watch(store.CONFIG, self.show_model), store.watch(store.RUN / "accel.json", self.show_model), store.watch(store.HISTORY, self.reload_soon), store.watch(store.TERMS, self.names_changed), store.watch(store.PREFS, self.language_seen)]
+        self.watches = [store.watch(store.CONFIG, self.show_model), store.watch(store.RUN / "accel.json", self.show_model), store.watch(store.HISTORY, self.reload_soon), store.watch(store.TERMS, self.names_changed), store.watch(store.PREFS, self.prefs_seen)]
         self.spoken = store.language()
         self._soon = 0
         self.connect("close-request", self.on_close)
@@ -291,6 +293,7 @@ class Window(Adw.ApplicationWindow):
         self.settings_tabs.narrow(narrow)
         self.side.set_visible(not narrow and not self.new_here)
         self.small_nav.set_visible(narrow and not self.new_here)
+        self.small_online.set_visible(self.small_nav.get_visible() and any(languages.online()))
         (self.sheet.add_css_class if narrow or self.new_here else self.sheet.remove_css_class)("alone")
 
     def welcome(self, on):
@@ -329,14 +332,16 @@ class Window(Adw.ApplicationWindow):
     def show_model(self):
         kind, m = languages.current()
         title = m if kind == "other" else m.title
-        online, place = kind == "online", models.where()
+        (voice, text), place = languages.online(), models.where()
         logo = Icon("server", 22) if getattr(m, "id", "") == "custom" else Logo(getattr(m, "logo", None) or getattr(m, "id", ""), title, 22)
-        end = [Icon("globe", 18), label(tr("Online"), "small")] if online else [Icon("chip", 18)]
+        end = [Icon("globe", 18), label(tr("Online"), "small")] if voice or text else [Icon("chip", 18)]
         self.foot.set_child(box(logo, label(title, "strong", hexpand=True, ellipsize=Pango.EllipsizeMode.END), *([label(store.language().upper(), "tag")] if len(store.pair()) > 1 else []), box(*end, gap=5, classes=("sub",)), gap=11))
-        self.foot.set_tooltip_text(tr("{model}, online" if online else f"{{model}}, on your {place}" if place else "{model}, on this computer", model=title))
+        self.foot.set_tooltip_text(tr("{model}, online" if voice else "{model} on this computer, and your text is tidied online" if text else f"{{model}}, on your {place}" if place else "{model}, on this computer", model=title))
+        self.small_online.set_visible(self.small_nav.get_visible() and (voice or text))
 
-    def language_seen(self):
-        """The keys swap it from outside the app."""
+    def prefs_seen(self):
+        """The keys swap the language from outside the app."""
+        self.show_model()
         if self.spoken != store.language():
             self.language_changed()
             if self.stack.get_visible_child_name() == "settings":
@@ -717,11 +722,10 @@ class Window(Adw.ApplicationWindow):
                 self.names_changed()
 
         def remove():
-            heard, (was, fitted) = self.known[name], store.about(name)
             p.popdown()
-            store.remove_name(name)
+            gone = store.remove_name(name)
             self.names_changed()
-            self.say(tr("{name} removed", name=name), undo=lambda: (store.save_name(name, heard, what=was, fit=fitted), self.names_changed()))
+            self.say(tr("{name} removed", name=name), undo=lambda: (store.bring_back(gone), self.names_changed()))
         words = Words(self.known[name], add_field, save)
         form = box(label(tr("Name"), "sub", "small"), name_field, *((label(tr("What it is"), "sub", "small", margin_top=8), what_field) if fit else ()), label(tr("Heard as"), "sub", "small", margin_top=8), words,
                    box(button(tr("Save"), save, "btn", "solid", hexpand=True), button("", lambda: (p.popdown(), self.read_aloud(name)), "btn", icon="mic", tip=tr("Read {name} aloud", name=name)),
@@ -916,6 +920,10 @@ class App(Adw.Application):
         css.load_from_path(str(Path(__file__).resolve().parent / "style.css"))
         # Above the user's own gtk.css, which recolours every libadwaita app.
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 50)
+
+    def do_shutdown(self):
+        learn.Recording.drop_all()
+        Adw.Application.do_shutdown(self)
 
     def gone(self, win):
         if win is self.win:

@@ -272,6 +272,7 @@ class ModelsPage(Gtk.Box):
         key.add_css_class("field")
 
         def hint(*_):
+            key.set_text("")  # typed for the company chosen before
             key.props.placeholder_text = tr("Saved. Paste a new one to replace it") if models.has_key(services[pick.get_selected()]) else tr("Paste your key")
         pick.connect("notify::selected", hint)
         hint()

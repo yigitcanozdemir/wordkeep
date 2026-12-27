@@ -67,9 +67,22 @@ def use(m, done):
     """Another model for the language that is on."""
     codes = store.pair()
     if len(codes) == 1:
-        models.use_local(m, done)
+        choose(codes[0], None, {codes[0]: m}, done)
     else:
         choose(*codes, {**{code: model(code) for code in codes}, store.language(): m}, done)
+
+
+def tidies(code=None, c=None):
+    """Whether the clean-up is switched on for a language, usually the one that is on."""
+    c, code = c if c is not None else store.config(), code or store.language()
+    if code == store.pair()[0]:
+        return bool(c.get("output", {}).get("post_process", {}).get("command"))
+    return bool(c.get("profiles", {}).get(store.profile(code), {}).get("post_process_command"))
+
+
+def online(c=None):
+    """(the voice goes to a service, the text goes to one), for the language that is on."""
+    return current(c)[0] == "online", tidies(c=c) and models.tidy()["kind"] == "online"
 
 
 def tidying(on, done):
@@ -84,17 +97,17 @@ def cleanup(code):
     return store.CLEANUP if code == "en" else f"{store.CLEANUP} --language {code}"
 
 
-def plain_changes(code, m):
+def plain_changes(code, m, tidy):
     """The first language is the engine's own setup."""
-    changes = [("engine", m.engine), (f"{m.engine}.model", m.name), ("text.language", code), ("output.post_process.command", cleanup(code))]
+    changes = [("engine", m.engine), (f"{m.engine}.model", m.name), ("text.language", code), ("output.post_process.command", cleanup(code) if tidy else None)]
     if m.engine != "parakeet":  # it finds the language by itself and has no setting for it
         changes.append((f"{m.engine}.language", code))
     return changes + ([("whisper.mode", "local")] if m.engine == "whisper" else [])
 
 
-def profile_changes(code, m):
+def profile_changes(code, m, tidy):
     p = f"profiles.{store.profile(code)}"
-    return [(p, None), (f"{p}.engine", m.engine), (f"{p}.model", m.name), (f"{p}.post_process_command", cleanup(code)),
+    return [(p, None), (f"{p}.engine", m.engine), (f"{p}.model", m.name), *([(f"{p}.post_process_command", cleanup(code))] if tidy else []),
             *([] if m.engine == "parakeet" else [(f"{p}.language", code)])]
 
 
@@ -114,9 +127,10 @@ def choose(first, second, chosen, done):
         if chosen.get(code) and not chosen[code].installed:
             done(False, tr("{model} is not downloaded yet", model=chosen[code].title))
             return
-    changes = plain_changes(first, chosen[first]) if chosen.get(first) else []
+    tidy = tidies(old[0])  # one switch for all languages, and it stays as the person left it
+    changes = plain_changes(first, chosen[first], tidy) if chosen.get(first) else []
     changes += [(f"profiles.{store.profile(code)}", None) for code in old[1:] if code != second]
-    changes += profile_changes(second, chosen[second]) if second else []
+    changes += profile_changes(second, chosen[second], tidy) if second else []
 
     def work():
         ok, message = models._apply(changes, False)

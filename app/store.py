@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import threading
 import tomllib
+import unicodedata
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -66,8 +67,15 @@ def write(path, text):
     os.replace(tmp, path)
 
 
-def plain(word):
-    return re.sub(r"[^\w]", "", word.lower())
+def lower(text, code=None):
+    if (code or language()) in ("tr", "az"):  # capital ı is I, and capital i is İ
+        text = text.replace("I", "ı").replace("İ", "i")
+    return text.lower()
+
+
+def plain(word, code=None):
+    """Without capitals and commas, but with the signs that belong to a letter, as in दिन."""
+    return "".join(x for x in unicodedata.normalize("NFC", lower(word, code)) if x == "_" or x.isalnum() or unicodedata.category(x)[0] == "M")
 
 
 def watch(path, act):
@@ -204,33 +212,33 @@ def _read_lines(file):
     return [_name_line(line) for line in lines if line.strip() and not line.lstrip().startswith("#")]
 
 
-def _name_lines():
-    """The shared names with the ways they are misheard in the language that is on."""
-    lines, code = _read_lines(TERMS), language()
+def _name_lines(code=None):
+    """The shared names with the ways they are misheard in a language, usually the one that is on."""
+    lines, code = _read_lines(TERMS), code or language()
     if code == "en":
         return lines
     here = {name.lower(): (heard, fit) for name, _about, heard, fit in _read_lines(_heard_file(code))}
     return [(name, what, *here.get(name.lower(), ([], set()))) for name, what, _heard, _fit in lines]
 
 
-def names():
+def names(code=None):
     """{name: [heard, ...]} in the order of the file."""
-    return {name: heard for name, _about, heard, _fit in _name_lines()}
+    return {name: heard for name, _about, heard, _fit in _name_lines(code)}
 
 
-def about(name):
+def about(name, code=None):
     """(what the name is, the heard words that become it only where the sentence is about it)"""
-    return next(((what, fit) for n, what, _heard, fit in _name_lines() if n.lower() == name.lower()), ("", set()))
+    return next(((what, fit) for n, what, _heard, fit in _name_lines(code) if n.lower() == name.lower()), ("", set()))
 
 
-def save_name(name, heard, old=None, what=None, fit=None):
+def save_name(name, heard, old=None, what=None, fit=None, code=None):
     """Adds or changes one name; every other line of the file stays as it is. What is not given stays as it was."""
     clean = lambda t: " ".join(re.sub(r"[=,?]", " ", t).split())  # noqa: E731
     name = clean(name).replace(": ", " ")
-    had = about(old or name)
+    had = about(old or name, code)
     what, fit = clean(had[0] if what is None else what), had[1] if fit is None else fit
     heard = list(dict.fromkeys(h for h in heard if h and h.lower() != name.lower()))
-    mine = _heard_file(language())
+    mine = _heard_file(code or language())
     for file in dict.fromkeys([TERMS, mine, *_heard_files()]):
         _save_line(file, old or name, name, what if file == TERMS else "", (heard, fit if what else set()) if file == mine else None)
 
@@ -254,7 +262,7 @@ def _save_line(file, old, name, what, forms):
 def teach(name, heard, what=""):
     """Remembers one mishearing. With `what`, everyday words become the name only in a sentence about it."""
     known = {n.lower(): (n, h) for n, h in names().items()}
-    clean = " ".join(re.sub(r"[^\w\s'’-]", " ", heard).split()).lower()
+    clean = lower(" ".join("".join(x if x.isalnum() or x in "_'’-" or unicodedata.category(x)[0] == "M" else " " for x in heard).split()))
     first, already = known.get(name.strip().lower(), (name.strip(), []))
     had, fit = about(first)
     careful = bool(what.strip()) and everyday(clean)
@@ -263,20 +271,31 @@ def teach(name, heard, what=""):
 
 
 def remove_name(name):
+    """Takes it off every list. Returns what stood there, for bring_back()."""
+    gone = []
     for file in _heard_files():
         lines = file.read_text(encoding="utf-8").splitlines() if file.exists() else []
-        keep = [t for t in lines if t.lstrip().startswith("#") or _name_line(t)[0] != name]
-        if keep != lines:
-            write(file, "\n".join(keep) + "\n")
+        mine = [t for t in lines if not t.lstrip().startswith("#") and _name_line(t)[0].lower() == name.lower()]
+        if mine:
+            write(file, "".join(t + "\n" for t in lines if t not in mine))
+            gone.append((file, mine[0]))
+    return gone
+
+
+def bring_back(gone):
+    for file, line in gone:
+        lines = file.read_text(encoding="utf-8").splitlines() if file.exists() else []
+        if not any(_name_line(t)[0].lower() == _name_line(line)[0].lower() for t in lines if not t.lstrip().startswith("#")):
+            write(file, "\n".join([*lines, line]) + "\n")
 
 
 _english = None
 
 
-def everyday(text):
+def everyday(text, code=None):
     """True when every word is ordinary English, so teaching it changes normal sentences too.
-    There is no such list for other languages, so there anything may be."""
-    if language() != "en":
+    There is no such list for other languages, or on a computer without one, so there anything may be."""
+    if (code or language()) != "en":
         return bool(plain(text))
     global _english
     if _english is None:
@@ -286,7 +305,7 @@ def everyday(text):
         except OSError:
             _english = set()
     words = [plain(w) for w in text.split() if plain(w)]
-    return bool(words) and all(w in _english for w in words)
+    return bool(words) and (not _english or all(w in _english for w in words))
 
 
 # ---- settings
