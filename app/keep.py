@@ -169,7 +169,7 @@ def wake():
     try:
         prefs = json.loads((SETTINGS / "app.json").read_text(encoding="utf-8"))
         choice = prefs.get("cleanup") or {}
-        if prefs.get("free_memory") is not True:
+        if prefs.get("free_memory") is not True or "cleanup.py" not in (settings().get("output", {}).get("post_process", {}).get("command") or ""):
             return
         import http.client  # only for those who need it: this program must start at once
         import socket

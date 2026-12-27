@@ -644,6 +644,18 @@ def let_go(before):
         pass  # it is not running, so it holds nothing
 
 
+def ollama_rests(name):
+    """The model was asked to stay for good. If it is in the memory now, it goes after ten minutes without work."""
+    local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with local.open(OLLAMA + "/api/ps", timeout=5) as r:
+            if name not in [m["name"] for m in json.load(r)["models"]]:
+                return
+        local.open(urllib.request.Request(OLLAMA + "/api/generate", json.dumps({"model": name, "keep_alive": "10m", "options": {"num_ctx": 4096}}).encode(), {"Content-Type": "application/json"}), timeout=20).close()
+    except (OSError, ValueError, KeyError):
+        pass  # it is not running, so it holds nothing
+
+
 class Stay(urllib.request.HTTPRedirectHandler):
     """A service that sends us elsewhere is not followed: the key would go along."""
     def redirect_request(self, *_):

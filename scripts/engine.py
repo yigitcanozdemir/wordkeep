@@ -79,6 +79,13 @@ class Server(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def lives_in(process, home):
+    try:
+        return f"HOME={home}".encode() in (process / "environ").read_bytes().split(b"\0") and "voxtype" in os.readlink(process / "exe")
+    except OSError:
+        return False
+
+
 def main():
     wav = speech()
     tmp = Path(tempfile.mkdtemp(prefix="wordkeep-engine-"))
@@ -219,9 +226,19 @@ def tests(home, run, wav, address):
     text = vox("transcribe", str(long), timeout=120).stdout
     text = text[text.lower().find("and so"):]
     check("does not loop or stop in a long recording", .93 <= len(words(text)) / (len(words(SAID)) * 20) <= 1.05, f"220 s in {time.monotonic() - t:.1f} s")
+    def held():
+        """What the second engine and its helpers hold: graphics memory where that can be read, the computer's otherwise. In MB."""
+        ours = {p.name for p in Path("/proc").iterdir() if p.name.isdigit() and lives_in(p, home)}
+        if shutil.which("nvidia-smi"):
+            rows = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout.splitlines()
+            return sum(int(mb) for pid, _, mb in (r.partition(",") for r in rows) if pid.strip() in ours)
+        return sum(int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{p}/status").read_text())[1]) for p in ours) // 1024
+    before = held()
     ok, why = models._apply([(f"{m.engine}.on_demand_loading", "true")], False)
-    text = dictate(wav, 11)[1]
-    check("frees the memory between dictations and still hears the words", ok and right(text, SAID) >= .95, why or f"{right(text, SAID):.0%} right")
+    text, again = dictate(wav, 11)[1], dictate(wav, 11)[1]
+    time.sleep(1)
+    after = held()
+    check("frees the memory between dictations and still hears the words", ok and min(right(text, SAID), right(again, SAID)) >= .95 and after < before / 3, why or f"{before} MB before, {after} MB after")
     models._apply([(f"{m.engine}.on_demand_loading", None)], False)
 
     # an online service, with a wrong and a right key

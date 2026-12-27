@@ -100,8 +100,9 @@ class Kept(unittest.TestCase):
             keep.SETTINGS.mkdir(parents=True, exist_ok=True)
             with socketserver.ThreadingUnixStreamServer(f"{run}/wordkeep/tidy.sock", Answer) as server:
                 threading.Thread(target=server.serve_forever, daemon=True).start()
-                for free, sleeps, paths in ((True, True, ["/props", "/v1/chat/completions"]), (True, False, ["/props"]), (False, True, [])):
+                for free, sleeps, tidies, paths in ((True, True, True, ["/props", "/v1/chat/completions"]), (True, False, True, ["/props"]), (False, True, True, []), (True, True, False, [])):
                     asked.clear()
+                    (keep.SETTINGS / "config.toml").write_text('[output.post_process]\ncommand = "~/cleanup.py"\n' if tidies else "")
                     asleep[0] = sleeps
                     prefs.write_text(json.dumps({"free_memory": free, "cleanup": {"kind": "own", "model": "x"}}))
                     keep.wake()

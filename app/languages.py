@@ -137,9 +137,9 @@ def rest(engine):
     return f"{engine}.on_demand_loading", "true"
 
 
-def second_rests(m, first):
-    """The same for the second language. first: the engine of the first one. Any other has no model of its own yet, and refuses the setting without one."""
-    return [rest(m.engine)] if m.engine == first else [(f"{m.engine}.model", m.name), rest(m.engine)]
+def second_rests(m, first, c):
+    """The same for the second language. first: the engine of the first one. An engine without a model refuses the setting, so it gets one. Theirs stays."""
+    return [*([] if m.engine == first or c.get(m.engine, {}).get("model") else [(f"{m.engine}.model", m.name)]), rest(m.engine)]
 
 
 def free_memory(on, done):
@@ -149,19 +149,29 @@ def free_memory(on, done):
         engine, second = c.get("engine", "whisper"), next(iter(store.pair()[1:]), None)
         changes = [] if models.current(c)[0] == "online" else [rest(engine)]
         if second and (m := model(second, c)):
-            changes += second_rests(m, engine)
+            changes += second_rests(m, engine, c)
         changes = changes if on else [(f"{e}.on_demand_loading", None) for e in dict.fromkeys(m.engine for m in models.LOCAL) if "on_demand_loading" in c.get(e, {})]
         ok, why = models._applied(changes, False) if changes else (True, "")
         if not ok:
             return ok, why
-        store.set_pref("free_memory", on)
-        own = tidy.model(models.tidy().get("model")) if models.tidy()["kind"] == "own" else None
-        if not own or tidy.start(own):
-            return True, ""
-        store.set_pref("free_memory", not on)
-        models.put_back(before)
-        tidy.start(own)
-        return False, tr("{model} did not start on this computer", model=own.title)
+        now = models.tidy()
+        own, was, why = tidy.model(now.get("model")) if now["kind"] == "own" else None, store.rests(), ""
+        try:
+            store.set_pref("free_memory", on)
+            if not own or tidy.start(own):
+                if now["kind"] == "ollama" and on:
+                    models.ollama_rests(now["model"])
+                return True, ""
+        except OSError as e:
+            why = str(e)[:140]
+        try:
+            store.set_pref("free_memory", was)
+            back = models.put_back(before) and (not own or tidy.start(own))
+        except OSError:
+            back = False
+        if not back:
+            return False, tr("That did not work, and the old settings could not be put back. Please start Wordkeep again")
+        return False, why or tr("{model} did not start on this computer", model=own.title)
 
     def alone():
         with models._one:
@@ -196,7 +206,8 @@ def choose(first, second, chosen, done):
     if second:
         changes += profile_changes(second, chosen[second], tidy)
         if store.rests():
-            changes += second_rests(chosen[second], chosen[first].engine if chosen.get(first) else store.config().get("engine", "whisper"))
+            c = store.config()
+            changes += second_rests(chosen[second], chosen[first].engine if chosen.get(first) else c.get("engine", "whisper"), c)
 
     def work():
         before = store.CONFIG.read_text(encoding="utf-8")
