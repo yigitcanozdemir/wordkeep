@@ -253,8 +253,46 @@ def background(work, done):
     threading.Thread(target=go, daemon=True).start()
 
 
+_one = threading.RLock()  # one change of the settings at a time
+
+
+def change(settings, done):
+    """Ordinary settings, {name: value}. done(True) means the engine runs with them."""
+    text = {k: str(v).lower() if isinstance(v, bool) else None if v is None else str(v) for k, v in settings.items()}
+    background(lambda: _apply(list(text.items()), False), done)
+
+
+def use_microphone(name, done):
+    def work():
+        with _one:
+            before = store.UNIT.read_text(encoding="utf-8") if store.UNIT.exists() else None
+            if store.set_microphone(name) and _run(["systemctl", "--user", "daemon-reload"])[0] and _restart():
+                return True, ""
+            if before is not None:
+                store.write(store.UNIT, before)
+            else:
+                store.UNIT.unlink(missing_ok=True)
+            _run(["systemctl", "--user", "daemon-reload"])
+            _restart()
+            return False, tr("The microphone could not be changed")
+    background(work, done)
+
+
+def put_back(settings):
+    """The settings as they were, when a later step of the same change failed."""
+    store.write(store.CONFIG, settings)
+    return _restart()
+
+
 def _apply(changes, test):
+    with _one:
+        return _applied(changes, test)
+
+
+def _applied(changes, test):
     """Makes the changes on a copy, tries it, then puts it in place and restarts. Goes back if the engine does not start."""
+    if not _idle():
+        return False, tr("Finish your dictation first")
     before = store.CONFIG.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="wordkeep-") as d:
         copy = Path(d) / "config.toml"
@@ -298,14 +336,29 @@ def _set(file, key):
 
 def _restart():
     """Waits for a dictation in progress to end, restarts, and says whether the engine came up."""
-    for _ in range(1800):
+    return _idle() and _run(["systemctl", "--user", "restart", store.SERVICE])[0] and _up(20)
+
+
+def start_engine():
+    """The first time, and from then on at every login. A large model takes a while from a slow disk."""
+    ok, _out, err = _run(["systemctl", "--user", "enable", "--now", store.SERVICE])
+    if not ok:
+        return False, (err.strip().splitlines() or [""])[-1][:140] or tr("The engine did not start")
+    return (True, "") if _up(90) else (False, tr("The engine did not start"))
+
+
+def _idle():
+    """Waits until nobody is talking. The longest dictation is an hour."""
+    for _ in range(4000):
         if store.state() in ("idle", "off", "stopped"):
-            break
+            return True
         time.sleep(1)
-    if not _run(["systemctl", "--user", "restart", store.SERVICE])[0]:
-        return False
+    return False
+
+
+def _up(seconds):
     ready = 0
-    for _ in range(80):
+    for _ in range(seconds * 4):
         time.sleep(.25)
         up = _run(["systemctl", "--user", "is-active", store.SERVICE])[1].strip() == "active"
         ready = ready + 1 if up and store.state() == "idle" else 0
@@ -367,7 +420,7 @@ def use_online(o, key, model, address, done):
         done(False, tr("The address must start with https://, or be a computer in your own network"))
         return
 
-    def work():
+    def switch():
         file = KEYS / o.id
         old = file.read_text() if file.exists() else None
         owner = key_owner()
@@ -392,6 +445,10 @@ def use_online(o, key, model, address, done):
             stale = not mine and has_key(o)
             store.set_pref("server", owner if stale else address)
         return ok, message
+
+    def work():
+        with _one:  # the key changes together with the settings: a dictation in between would send it to the old server
+            return switch() if _idle() else (False, tr("Finish your dictation first"))
     background(work, done)
 
 
@@ -411,6 +468,7 @@ class Download:
 
     def __init__(self, m, done):
         self.m, self.done, self.part, self.stopped, self.listeners = m, done, 0.0, False, []
+        self.after = []  # others who want to know how it ended
         Download.active[m.name] = self
         self.proc = subprocess.Popen([store.VOXTYPE, "setup", "--download", "--model", m.name, "--progress-format", "json"],
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
@@ -434,7 +492,8 @@ class Download:
 
         def end():
             Download.active.pop(self.m.name, None)
-            self.done(ok, "" if self.stopped else message or tr("The download stopped"))
+            for tell in (self.done, *self.after):
+                tell(ok, "" if self.stopped else message or tr("The download stopped"))
         GLib.idle_add(lambda: end() and False)
 
     def tell(self):

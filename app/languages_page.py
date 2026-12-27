@@ -24,7 +24,13 @@ class Languages(Gtk.Box):
         def look():
             self.pc = models.computer()
             return True, ""
-        models.background(look, lambda *_: None)
+
+        def known(*_):
+            for code in self.codes:
+                if code and not self.chosen.get(code) and code not in store.pair():  # chosen before the computer was known
+                    self.chosen[code] = languages.best(code, self.pc)
+            self.draw()
+        models.background(look, known)
 
     def row(self, icon, title, control, first=False, about=None):
         name = box(icon, label(title, "strong"), gap=14, hexpand=True)
@@ -74,9 +80,9 @@ class Languages(Gtk.Box):
 
     def language(self, i, code):
         self.codes[i] = code
-        if code and not self.chosen.get(code):
-            self.chosen[code] = languages.best(code, self.pc or models.computer())
-        self.chosen = {c: self.chosen[c] for c in self.codes if c}
+        if code and self.pc and not self.chosen.get(code):
+            self.chosen[code] = languages.best(code, self.pc)
+        self.chosen = {c: self.chosen.get(c) for c in self.codes if c}
         self.draw()
 
     def model(self, code, m):
@@ -87,7 +93,7 @@ class Languages(Gtk.Box):
         if store.swap():
             self.win.language_changed()
         else:
-            self.win.say(tr("Finish your dictation first"))
+            self.win.say(tr("Your desktop did not accept the change of the shortcut") if store.state() in ("idle", "off", "stopped") else tr("Finish your dictation first"))
             self.draw()
 
     def apply(self):
@@ -108,8 +114,9 @@ class Languages(Gtk.Box):
             empty(self.line)
             self.line.append(Memory(((part, 1),), 1))
         tell(0)
-        d = models.Download.active.get(missing.name) or models.Download(missing, lambda ok, message: self.apply() if ok else self.applied(False, message or tr("The download stopped")))
+        d = models.Download.active.get(missing.name) or models.Download(missing, lambda *_: None)
         d.listeners.append(tell)
+        d.after.append(lambda ok, message: self.apply() if ok else self.applied(False, message or tr("The download stopped")))
 
     def applied(self, ok, message):
         self.busy = False

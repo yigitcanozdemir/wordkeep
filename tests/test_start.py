@@ -5,6 +5,7 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _home = tempfile.TemporaryDirectory()
 os.environ["HOME"] = _home.name
@@ -17,6 +18,9 @@ class FirstStart(unittest.TestCase):
     def setUp(self):
         for f in (store.CONFIG, store.TERMS, store.PREFS):
             f.unlink(missing_ok=True)
+        point = mock.patch.object(store, "_point_shortcut", return_value=True)  # the desktop's own settings, which a server lacks
+        point.start()
+        self.addCleanup(point.stop)
 
     def test_new_settings_are_valid_and_complete(self):
         start.write_settings("cohere", "a-model.gguf")
@@ -35,6 +39,31 @@ class FirstStart(unittest.TestCase):
         self.assertEqual(tomllib.loads(store.CONFIG.read_text()), {"engine": "whisper"})
         self.assertEqual(store.names(), {"Maya": ["my a"]})
         self.assertEqual(store.prefs(), {"cleanup": {"kind": "ollama", "model": "x"}, "look": "black"})
+
+
+    def test_when_the_engine_does_not_start_the_next_start_asks_again(self):
+        for ok in (True, False):
+            start.write_settings("cohere", "a-model.gguf")
+            with mock.patch.object(start.models, "start_engine", return_value=(ok, "")), mock.patch.object(start.models, "background", lambda work, done: done(*work())):
+                start.switch_on(lambda *_: None)
+            self.assertEqual(store.CONFIG.exists(), ok)
+            store.CONFIG.unlink(missing_ok=True)
+
+    def test_settings_somebody_changed_meanwhile_stay(self):
+        start.write_settings("cohere", "a-model.gguf", "tr")
+
+        def fails():
+            store.CONFIG.write_text('engine = "whisper"')
+            return False, ""
+        with mock.patch.object(start.models, "start_engine", fails), mock.patch.object(start.models, "background", lambda work, done: done(*work())):
+            start.switch_on(lambda *_: None)
+        self.assertEqual(store.config(), {"engine": "whisper"})
+
+    def test_another_try_in_english_forgets_the_language_before(self):
+        start.write_settings("gguf", "x", "tr")
+        store.CONFIG.unlink()
+        start.write_settings("cohere", "a-model.gguf", "en")
+        self.assertEqual(store.pair(), ["en"])
 
 
 class WhichEngine(unittest.TestCase):

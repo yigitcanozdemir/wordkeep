@@ -1,6 +1,9 @@
 """What the app reads and changes: dictations, names, settings. No interface code here."""
 import datetime as dt
+import functools
 import difflib
+import fcntl
+import gzip
 import json
 import os
 import platform
@@ -12,6 +15,7 @@ import tempfile
 import threading
 import tomllib
 import unicodedata
+import zlib
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -124,7 +128,8 @@ class Dictation:
         self.copied_only = bool((d.get("output") or {}).get("fell_back"))
         self.words = len(self.text.split())
 
-    def names_fixed(self):
+    @functools.cached_property
+    def fixed(self):
         """[(first word, last word + 1, what was heard)] for names it corrected, not commas or capitals."""
         a, b, code = self.raw.split(), self.text.split(), language()  # asked once: it reads a file
         out = []
@@ -135,18 +140,50 @@ class Dictation:
         return out
 
 
-def dictations():
-    out = []
-    for f in sorted(HISTORY.glob("*.jsonl")):
-        with open(f, encoding="utf-8") as lines:
+_days = {}  # {file: (its time and size, its dictations)}: only a day that changed is read again
+
+
+def _day(file):
+    s = file.stat()
+    mark = (s.st_mtime_ns, s.st_size)
+    if _days.get(file, (None,))[0] != mark:
+        found = []
+        with (gzip.open if file.suffix == ".gz" else open)(file, "rt", encoding="utf-8") as lines:
             for line in lines:
                 try:
                     d = Dictation(json.loads(line))
                 except (ValueError, KeyError):
                     continue
                 if d.outcome != "cancelled":
-                    out.append(d)
-    return sorted(out, key=lambda d: d.start, reverse=True)
+                    found.append(d)
+        _days[file] = mark, found
+    return _days[file][1]
+
+
+def dictations(packed=True):
+    """All of them, the newest first. The engine packs days older than a week, and those take longer to read."""
+    out, files = {}, [*(HISTORY.glob("*.jsonl.gz") if packed else ()), *HISTORY.glob("*.jsonl")]
+    if packed:
+        for gone in set(_days) - set(files):
+            _days.pop(gone, None)
+    for f in files:
+        try:
+            out.update((d.id, d) for d in _day(f))
+        except (OSError, EOFError, zlib.error):
+            continue  # it is being packed or deleted right now, or it is damaged
+    return sorted(out.values(), key=lambda d: d.start, reverse=True)
+
+
+def forget_kept():
+    """Deletes what the engine keeps beside the history: recordings that failed, and text that could not be pasted."""
+    state = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "voxtype"
+    for f in [*state.glob("failed-audio/*.wav"), *state.glob("undelivered/*.txt")]:
+        f.unlink(missing_ok=True)
+
+
+def corrected(text, heard, name):
+    """The text with the name where these words stand on their own."""
+    return re.sub(rf"(?<!\w){re.escape(heard)}(?!\w)", lambda _m: name, text)
 
 
 # ---- languages
@@ -180,8 +217,13 @@ def engine_words():
 
 
 def set_languages(codes, now):
+    """False when the talking shortcut could not follow. Then the language stays as it was too."""
+    before = prefs().get("languages")
     set_pref("languages", {"pair": codes, "now": now})
-    _point_shortcut()
+    if _point_shortcut():
+        return True
+    set_pref("languages", before)
+    return False
 
 
 def swap():
@@ -189,8 +231,7 @@ def swap():
     codes = pair()
     if len(codes) < 2 or state() not in ("idle", "off", "stopped"):
         return False
-    set_languages(codes, codes[1] if language() == codes[0] else codes[0])
-    return True
+    return set_languages(codes, codes[1] if language() == codes[0] else codes[0])
 
 
 # ---- names
@@ -333,37 +374,6 @@ def state():
         return "off"
 
 
-_restart = 0
-
-
-def restart(done=None):
-    """Settings are read at start. Waits for a dictation in progress to end first."""
-    global _restart
-    if _restart:
-        GLib.source_remove(_restart)
-
-    def tick():
-        global _restart
-        if state() not in ("idle", "off", "stopped"):
-            return True
-        _restart = 0
-        run(["systemctl", "--user", "restart", SERVICE], done)
-        return False
-    _restart = GLib.timeout_add(700, tick)
-
-
-def setting(key, value, done=None):
-    def after(ok, out):
-        if ok:
-            restart()
-        if done:
-            done(ok, out)
-    if value is None:
-        run([VOXTYPE, "config", "unset", key], after)
-    else:
-        run([VOXTYPE, "config", "set", key, str(value).lower() if isinstance(value, bool) else str(value)], after)
-
-
 def microphones():
     try:
         r = subprocess.run(["pactl", "-f", "json", "list", "sources"], capture_output=True, text=True, timeout=4)
@@ -382,20 +392,25 @@ def microphone():
 
 
 def set_microphone(name):
-    if not re.fullmatch(r"[\w.\-:]+", name):
-        return
+    """Writes it into the service, or takes it out with None. False when there is no service to write to."""
+    if name is not None and not re.fullmatch(r"[\w.\-:]+", name):
+        return False
+    if name is None and not microphone():
+        return True
     if OURS and not UNIT.exists():
         UNIT.parent.mkdir(parents=True, exist_ok=True)
         UNIT.write_text("[Service]\n")
     if not UNIT.exists():
-        return
+        return False
     text, line = UNIT.read_text(), f"Environment=PIPEWIRE_NODE={name} PULSE_SOURCE={name}"
-    if microphone():
+    if name is None:
+        text = re.sub(r"^Environment=PIPEWIRE_NODE=.*\n?", "", text, flags=re.M)
+    elif microphone():
         text = re.sub(r"^Environment=PIPEWIRE_NODE=.*$", line, text, flags=re.M)
     else:
         text = text.replace("[Service]\n", f"[Service]\n{line}\n", 1)
     write(UNIT, text)
-    run(["systemctl", "--user", "daemon-reload"], lambda ok, out: restart())
+    return True
 
 
 TALK, SWAP = "voxtype record toggle", "swap.py"
@@ -422,11 +437,15 @@ def _command(what):
 
 
 def _point_shortcut():
-    """The talking shortcut starts the language that is on."""
+    """The talking shortcut starts the language that is on. False when the desktop refused."""
+    if not Gio.SettingsSchemaSource.get_default().lookup(KEYS, True):
+        return True  # another desktop: the person made the shortcut there. Asking for these settings would end the app
     s = shortcut_settings()
     if s.get_string("binding") and s.get_string("command") != _command(TALK):
         s.set_string("command", _command(TALK))
         Gio.Settings.sync()
+        return s.get_string("command") == _command(TALK)
+    return True
 
 
 def set_shortcut(accel, what=TALK):
@@ -481,7 +500,10 @@ def prefs():
 
 
 def set_pref(key, value):
-    write(PREFS, json.dumps({**prefs(), key: value}))
+    """The swap keys write here too, so only one at a time reads and writes."""
+    with open(PREFS.with_name(".app.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        write(PREFS, json.dumps({**prefs(), key: value}))
 
 
 # ---- feedback

@@ -1,10 +1,12 @@
 """Names and dictations on disk, in a throwaway home folder."""
+import gzip
 import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _home = tempfile.TemporaryDirectory()
 os.environ["HOME"] = _home.name
@@ -32,6 +34,11 @@ class Names(unittest.TestCase):
 
 
 class History(unittest.TestCase):
+    def setUp(self):
+        s.HISTORY.mkdir(parents=True, exist_ok=True)
+        for f in s.HISTORY.iterdir():
+            f.unlink()
+
     def test_reads_days_and_skips_broken_lines(self):
         s.HISTORY.mkdir(parents=True, exist_ok=True)
         d = {"id": "1", "ts_start": "2026-01-02T10:00:00.123456789+00:00", "raw_text": "I use cloud code",
@@ -39,20 +46,55 @@ class History(unittest.TestCase):
         (s.HISTORY / "2026-01-02.jsonl").write_text(json.dumps(d) + "\n{broken\n")
         found = s.dictations()
         self.assertEqual(len(found), 1)
-        self.assertEqual(found[0].names_fixed(), [(2, 3, "cloud")])
+        self.assertEqual(found[0].fixed, [(2, 3, "cloud")])
+
+    def test_days_the_engine_packed_stay_visible(self):
+        s.HISTORY.mkdir(parents=True, exist_ok=True)
+        line = lambda i, text: json.dumps({"id": i, "ts_start": f"2026-01-0{i}T10:00:00+00:00", "text": text, "outcome": "delivered"}) + "\n"  # noqa: E731
+        with gzip.open(s.HISTORY / "2026-01-03.jsonl.gz", "wt") as f:
+            f.write(line("3", "packed"))
+        (s.HISTORY / "2026-01-04.jsonl").write_text(line("4", "new"))
+        (s.HISTORY / "2026-01-05.jsonl.gz").write_bytes(b"damaged")
+        (s.HISTORY / "2026-01-06.jsonl.gz").write_bytes(gzip.compress(b"x")[:10] + b"\xff" * 30)
+        self.assertEqual([d.text for d in s.dictations()], ["new", "packed"])
+        self.assertEqual([d.text for d in s.dictations(packed=False)], ["new"])
+        (s.HISTORY / "2026-01-03.jsonl").write_text(line("3", "packed"))  # both are there for a moment
+        self.assertEqual(len(s.dictations()), 2)
+        same = s.dictations()[0]
+        self.assertIs(s.dictations()[0], same)  # read once
+        with open(s.HISTORY / "2026-01-04.jsonl", "a") as f:
+            f.write(line("6", "newer"))
+        self.assertEqual([d.text for d in s.dictations()], ["newer", "new", "packed"])
+        (s.HISTORY / "2026-01-04.jsonl").unlink()
+        s.dictations()
+        self.assertNotIn(s.HISTORY / "2026-01-04.jsonl", s._days)
+
+    def test_a_correction_leaves_longer_words_alone(self):
+        self.assertEqual(s.corrected("post the postbox to post", "post", "Postgres"), "Postgres the postbox to Postgres")
+
+    def test_delete_all_takes_what_the_engine_keeps_elsewhere(self):
+        state = Path(os.environ["HOME"]) / "state"
+        kept = [state / "voxtype/failed-audio/a.wav", state / "voxtype/undelivered/b.txt"]
+        for f in kept:
+            f.parent.mkdir(parents=True)
+            f.touch()
+        with mock.patch.dict(os.environ, XDG_STATE_HOME=str(state)):
+            s.forget_kept()
+        self.assertFalse(any(f.exists() for f in kept))
 
 
 class Microphone(unittest.TestCase):
     def test_set_with_and_without_a_line_and_refuse_bad_names(self):
-        s.run = lambda *_a: None
         self.assertIsNone(s.microphone())
         s.UNIT.parent.mkdir(parents=True, exist_ok=True)
         s.UNIT.write_text("[Service]\nExecStart=voxtype daemon\n")
         for name in ("mic.one", "mic.two"):
-            s.set_microphone(name)
+            self.assertTrue(s.set_microphone(name))
             self.assertEqual(s.microphone(), name)
-        s.set_microphone("x\nExecStart=/bin/bad")
+        self.assertFalse(s.set_microphone("x\nExecStart=/bin/bad"))
         self.assertNotIn("bad", s.UNIT.read_text())
+        self.assertTrue(s.set_microphone(None))
+        self.assertEqual(s.UNIT.read_text(), "[Service]\nExecStart=voxtype daemon\n")
 
 
 

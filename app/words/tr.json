@@ -344,5 +344,9 @@
   "The models did not start from there, so nothing was changed": "Modeller oradan çalışmadı, bu yüzden hiçbir şey değişmedi",
   "The models did not start again. Log out and in again": "Modeller yeniden çalışmadı. Oturumu kapatıp aç",
   "Could not open the folder window": "Klasör penceresi açılamadı",
-  "Wait until the models have moved": "Modellerin taşınmasını bekle"
+  "Wait until the models have moved": "Modellerin taşınmasını bekle",
+  "The microphone could not be changed": "Mikrofon değiştirilemedi",
+  "Your choice is saved, but the old model is still running": "Seçimin kaydedildi ama eski model hâlâ çalışıyor",
+  "Your desktop did not accept the change of the shortcut": "Masaüstün kısayolun değişmesine izin vermedi",
+  "The dictation in History could not be corrected": "Geçmişteki dikte düzeltilemedi"
 }

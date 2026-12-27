@@ -106,9 +106,16 @@ def fetch(file, to, tell, stopped):
     os.replace(part, to)
 
 
+_installing = threading.Lock()
+
+
 def install_engine(tell, stopped):
-    if PROGRAM.exists():
-        return
+    with _installing:  # two models can be on their way at once, and both need it
+        if not PROGRAM.exists():
+            _install_engine(tell, stopped)
+
+
+def _install_engine(tell, stopped):
     packed = DATA / "engine.tar.gz"
     fetch(ENGINE, packed, tell, stopped)
     fresh = DATA / "engine.new"
@@ -127,6 +134,7 @@ class Download:
 
     def __init__(self, m, done):
         self.m, self.done, self.part, self.stopped, self.listeners = m, done, 0.0, False, []
+        self.after = []  # others who want to know how it ended
         models.Download.active[m.name] = self
         threading.Thread(target=self.work, daemon=True).start()
 
@@ -154,7 +162,8 @@ class Download:
 
         def end():
             models.Download.active.pop(self.m.name, None)
-            self.done(ok, message)
+            for tell in (self.done, *self.after):
+                tell(ok, message)
         GLib.idle_add(lambda: end() and False)
 
     def tell(self):
@@ -219,10 +228,8 @@ def start(m):
     """Writes the service, starts it and waits until it has answered once: the first answer can take ten seconds."""
     UNIT.parent.mkdir(parents=True, exist_ok=True)
     store.write(UNIT, SETTINGS.format(program=PROGRAM, model=m.file))
-    models._run(["systemctl", "--user", "daemon-reload"])
-    models._run(["systemctl", "--user", "reset-failed", SERVICE])
-    models._run(["systemctl", "--user", "enable", SERVICE])
-    if not models._run(["systemctl", "--user", "restart", SERVICE])[0]:
+    models._run(["systemctl", "--user", "reset-failed", SERVICE])  # fails when it never failed
+    if not all(models._run(["systemctl", "--user", *what])[0] for what in (["daemon-reload"], ["enable", SERVICE], ["restart", SERVICE])):
         return False
     until = time.monotonic() + 90
     while time.monotonic() < until:
@@ -238,7 +245,7 @@ def start(m):
 
 
 def stop():
-    models._run(["systemctl", "--user", "disable", "--now", SERVICE])
+    return models._run(["systemctl", "--user", "disable", "--now", SERVICE])[0]
 
 
 def use(m, done):
@@ -263,8 +270,8 @@ def choose(choice):
     before = models.tidy()
     store.set_pref("cleanup", choice)
     models.let_go(before)
-    if UNIT.exists():
-        stop()
+    if UNIT.exists() and not stop():
+        return False, tr("Your choice is saved, but the old model is still running")
     return True, ""
 
 

@@ -141,9 +141,16 @@ def choose(first, second, chosen, done):
     changes += profile_changes(second, chosen[second], tidy) if second else []
 
     def work():
+        before = store.CONFIG.read_text(encoding="utf-8")
         ok, message = models._apply(changes, False)
         if ok:
             now = store.language()
-            store.set_languages([first] + ([second] if second else []), now if now in (first, second) else first)
+            if not store.set_languages([first] + ([second] if second else []), now if now in (first, second) else first):
+                models.put_back(before)
+                return False, tr("Your desktop did not accept the change of the shortcut")
         return ok, message
-    models.background(work, done)
+
+    def alone():
+        with models._one:
+            return work()
+    models.background(alone, done)

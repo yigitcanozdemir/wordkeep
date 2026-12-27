@@ -117,7 +117,8 @@ def move(target, tell):
     """Copies everything, points there, tries it, and only then deletes the old files. Not for the interface thread."""
     models.moving = True  # nothing else may add or delete a model meanwhile
     try:
-        return _move(target, tell)
+        with models._one:
+            return _move(target, tell)
     finally:
         models.moving = False
 
