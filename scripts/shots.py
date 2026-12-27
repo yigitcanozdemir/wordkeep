@@ -204,6 +204,21 @@ def window():
         store.set_pref("cleanup", {"kind": "online", "service": "groq", "model": "llama-3.1-8b-instant"})
         app.win.prefs_seen()
 
+    def other():
+        """Models of the language that is not on."""
+        tab(sets(), "Talking")
+        app.win.go("models")
+        pages().choose("here")
+        app.win.models_page.speech.choose("en")
+        app.win.models_page.get_ancestor(Gtk.ScrolledWindow).get_vadjustment().set_value(0)
+
+    def second():
+        """A second language that still needs its model."""
+        app.win.go("settings")
+        tab(sets(), "Languages")
+        page = app.win.settings_body.get_first_child()
+        page.language(1, "fi")
+
     def tab(tabs, key):
         app.win.popover and app.win.popover.popdown()
         tabs.choose(key)
@@ -223,7 +238,7 @@ def window():
 
     steps = [("history", lambda: app.win.look(LOOK)), ("again", again_form), ("again-done", again_done), ("names", lambda: (app.win.popover.popdown(), app.win.go("names"))), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
              ("models-end", lambda: bottom()), ("models-online", lambda: tab(pages(), "online")), ("key", key_form), ("models-tidy", lambda: tab(pages(), "tidy")), ("models-tidy-end", lambda: bottom()),
-             ("settings", lambda: app.win.go("settings")), ("mic", mic_form), ("mic-done", mic_done), ("settings-languages", lambda: (app.win.popover and app.win.popover.popdown(), two())), ("settings-pick", pick), ("settings-writing", lambda: tab(sets(), "Writing")),
+             ("settings", lambda: app.win.go("settings")), ("mic", mic_form), ("mic-done", mic_done), ("settings-languages", lambda: (app.win.popover and app.win.popover.popdown(), two())), ("settings-pick", pick), ("settings-second", second), ("models-two", other), ("models-two-on", lambda: app.win.models_page.speech.choose("tr")), ("settings-writing", lambda: (app.win.go("settings"), tab(sets(), "Writing"))),
              ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("online-text", online_text), ("welcome", lambda: app.win.welcome(True)), ("welcome-names", welcome_names),
              ("listening", lambda: (app.win.welcome(False), live()))]
     at = 1500

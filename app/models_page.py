@@ -23,13 +23,16 @@ class ModelsPage(Gtk.Box):
         self.win, self.pc, self.busy, self.ollama, self.memory, self.all, self.moving, self.place = win, None, None, [], None, False, None, None
         self.tabs = Tabs([(key, tr(text), icon) for key, text, icon in self.TABS], lambda _key: self.draw())
         self.body = box(vertical=True)
-        self.append(label(tr("Models"), "h1"))
+        self.code, self.codes, self.speech = None, [], None
+        self.heading = box(label(tr("Models"), "h1", hexpand=True), gap=14)
+        self.append(self.heading)
         self.append(self.tabs)
         self.append(self.body)
         self.tabs.set_margin_top(18)
 
     def fill(self):
         """Draws at once with what is known, and again when the slower facts are in."""
+        self.code = None
         self.draw()
 
         def look():
@@ -44,7 +47,36 @@ class ModelsPage(Gtk.Box):
         empty(self.body)
         for d in models.Download.active.values():
             d.listeners.clear()
-        getattr(self, "draw_" + self.tabs.key)(*languages.current())
+        self.choose_language()
+        getattr(self, "draw_" + self.tabs.key)(*languages.current(code=self.language()))
+
+    def language(self):
+        """Whose models are shown. That is not always the language that is on: looking here never swaps it."""
+        return self.code if self.code in store.pair() else store.language()
+
+    def choose_language(self):
+        """With two languages at hand, each has its own model. The clean-up is the same for both."""
+        codes = store.pair()
+        if codes != self.codes:
+            self.codes = codes
+            if self.speech:
+                self.heading.remove(self.speech)
+            self.speech = Tabs([(code, languages.name(code), "mic") for code in codes], self.show_language) if len(codes) > 1 else None
+            if self.speech:
+                self.speech.narrow(self.win.narrow)
+                self.heading.append(self.speech)
+        if not self.speech:
+            return
+        self.speech.set_visible(self.tabs.key != "tidy")
+        code = self.language()
+        if self.speech.key != code:
+            self.speech.key = code
+            self.speech.tell()
+            self.speech.move(float(codes.index(code)))
+
+    def show_language(self, code):
+        self.code = code
+        self.draw()
 
     def grid(self, cells):
         g = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, min_children_per_line=1, max_children_per_line=2,
@@ -86,7 +118,7 @@ class ModelsPage(Gtk.Box):
 
     def draw_here(self, kind, now):
         self.body.append(self.hero(kind, now))
-        code = store.language()
+        code = self.language()
         best = self.pc and languages.best(code, self.pc)
         every = sorted(languages.speakers(code), key=lambda m: m is not best)
         # The best one, what is here already, and enough others for a choice. The rest on request.
@@ -157,7 +189,7 @@ class ModelsPage(Gtk.Box):
         if kind == "online":
             art = box(Icon("mic", 46), label("· · ·", "words"), Icon("globe", 72), gap=16, height_request=132, halign=Gtk.Align.END)
         tile = box(box(top, art, gap=20), vertical=True, gap=16, classes=("tile", "rest"), margin_top=18)
-        if mem and mem["total"] and kind != "online":
+        if mem and mem["total"] and kind != "online" and self.language() == store.language():  # what is loaded now belongs to the language that is on
             mine = mem["speech"] + mem["tidy"]
             other = max(0, mem["used"] - mine)
             tile.append(Memory(((mem["speech"], 1), (mem["tidy"], .62), (other, .3)), mem["total"]))
@@ -188,14 +220,14 @@ class ModelsPage(Gtk.Box):
         if m is now:
             return self.cell(logo, m.title, facts, self.chosen(), None, tr("{about}. In use", about=tr(m.about)))
         bin = button("", lambda: self.ask_delete(bin, m), icon="bin", tip=tr("Delete {model}", model=m.title))
-        return self.cell(logo, m.title, facts, self.sign("ring"), lambda _b: self.busy or (self.wait(m), languages.use(m, self.switched(m.title))),
+        return self.cell(logo, m.title, facts, self.sign("ring"), lambda _b: self.busy or (self.wait(m), languages.use(m, self.switched(m.title, self.language()), self.language())),
                          tr("{about}. Use it", about=tr(m.about)), () if languages.used(m) else (bin,))
 
     # ---- online
 
     def draw_online(self, kind, now):
         first = store.pair()[0]
-        if store.language() != first:
+        if self.language() != first:
             self.body.append(label(tr("An online service can be used for your first language, {language}.", language=languages.name(first)), "sub", wrap=True, margin_top=20))
             return
         self.body.append(box(Icon("mic", 20), Icon("globe", 20), label(tr("Your voice goes to the company you pick."), hexpand=True),
@@ -221,12 +253,15 @@ class ModelsPage(Gtk.Box):
         self.busy = what
         self.draw()
 
-    def switched(self, title):
+    def switched(self, title, code=None):
+        """code: the language it is for, said only when there are two."""
+        good = tr("{model} is in use for {language}", model=title, language=languages.name(code)) if code and len(store.pair()) > 1 else tr("{model} is in use", model=title)
+
         def done(ok, message):
             self.busy = None
             self.draw()
             self.win.show_model()
-            self.win.say(tr("{model} is in use", model=title) if ok else message)
+            self.win.say(good if ok else message)
         return done
 
     def staying(self):

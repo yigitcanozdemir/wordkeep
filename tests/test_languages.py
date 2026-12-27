@@ -63,6 +63,16 @@ class Models(Base):
         apply.assert_not_called()
         self.assertEqual(said, [(False, "Cohere 2.0 does not speak Turkish")])
 
+    def test_a_model_for_the_language_that_is_not_on(self):
+        """Whichever is on, the other one keeps its model, and nothing swaps."""
+        turbo, asked = next(m for m in models.LOCAL if m.name == "large-v3-turbo"), []
+        with mock.patch.object(store, "pair", return_value=["en", "tr"]), mock.patch.object(store, "language", return_value="en"), \
+                mock.patch.object(languages, "model", lambda code: {"en": COHERE, "tr": QWEN}[code]), \
+                mock.patch.object(languages, "choose", lambda *a: asked.append(a[:3])):
+            languages.use(turbo, None, "tr")
+            languages.use(turbo, None)
+        self.assertEqual(asked, [("en", "tr", {"en": COHERE, "tr": turbo}), ("en", "tr", {"en": turbo, "tr": QWEN})])
+
     def test_the_second_language_is_a_profile(self):
         c = dict(languages.profile_changes("tr", QWEN, True))
         self.assertEqual(c["profiles.wordkeep-tr.engine"], "gguf")

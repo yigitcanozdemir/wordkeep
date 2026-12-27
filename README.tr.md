@@ -128,7 +128,7 @@ touch ~/.config/voxtype/terms.txt
 
 Ayarlar’dan “Söylediklerimi toparla”yı aç, sonra Modeller, Toparlama altından bir model seç. İndirip çalıştırmak Wordkeep’in işi. [Ollama](https://ollama.com) kullanıyorsan oradaki modeller de olur.
 
-**Türkçe konuşacaksan** Ayarlar, Diller’den Türkçeyi seç. Wordkeep yalnızca Türkçe bilen modelleri gösterir, en uygununu da önerir.
+**Türkçe konuşacaksan** Ayarlar, Diller’den Türkçeyi seç. Wordkeep bilgisayarına en uygun modeli indirir. Modeller sayfasında başka bir model seçebilirsin; orada yalnızca Türkçe bilenler çıkar.
 
 ## Sırada ne var?
 

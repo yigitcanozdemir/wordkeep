@@ -1,4 +1,4 @@
-"""Settings, Languages: which two are at hand, the model of each, and the keys that swap them."""
+"""Settings, Languages: which two are at hand, and the keys that swap them. Their models are on the Models page."""
 import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk  # noqa: E402
@@ -7,7 +7,7 @@ import languages  # noqa: E402
 import models  # noqa: E402
 import store  # noqa: E402
 from words import order, tr  # noqa: E402
-from draw import Icon, Logo, Memory, Tabs  # noqa: E402
+from draw import Icon, Memory, Tabs  # noqa: E402
 from parts import box, button, empty, info, label  # noqa: E402
 
 
@@ -63,12 +63,8 @@ class Languages(Gtk.Box):
         for i, code in enumerate(self.codes):
             other = self.codes[1 - i]
             options = ([(None, tr("None"))] if i else []) + [n for n in names if n[0] != other]
-            self.row(Icon("globe", 22), tr("Second language") if i else tr("Language"), self.pick(options, code, lambda v, i=i: self.language(i, v)), first=not i and len(both) < 2)
-            if code:
-                m = self.chosen.get(code)
-                fits = [(x, x.title if x.installed else f"{x.title}, {models.size(x.size)}") for x in languages.speakers(code)]
-                self.row(Logo(m.logo, m.title, 22) if m else Icon("chip", 22), tr("Model for {language}", language=languages.name(code)),
-                         self.pick(fits, m, lambda v, code=code: self.model(code, v)), about=tr("Only models that speak it are listed"))
+            self.row(Icon("globe", 22), tr("Second language") if i else tr("Language"), self.pick(options, code, lambda v, i=i: self.language(i, v)), first=not i and len(both) < 2,
+                     about=None if i else tr("Each language has its own model. Change it on the Models page"))
         if len(both) == 2:
             keys = Gtk.Button(child=self.win.keycaps(store.SWAP), tooltip_text=tr("Choose the keys"))
             keys.connect("clicked", lambda b: self.win.change_keys(b, store.SWAP))
@@ -77,16 +73,15 @@ class Languages(Gtk.Box):
         self.save = button(tr("Use them") if self.codes[1] else tr("Use it"), self.apply, "btn", "solid")
         self.append(box(self.status, self.line, box(self.save), vertical=True, gap=10, margin_top=20))
         self.save.set_visible((self.codes, self.chosen) != self.before and not self.busy)
+        new = [m for code, m in self.chosen.items() if m and not m.installed]
+        if new and self.save.get_visible():
+            self.status.set_text(tr("Downloads {models}", models=", ".join(f"{m.title} ({models.size(m.size)})" for m in dict.fromkeys(new))))
 
     def language(self, i, code):
         self.codes[i] = code
         if code and self.pc and not self.chosen.get(code):
             self.chosen[code] = languages.best(code, self.pc)
         self.chosen = {c: self.chosen.get(c) for c in self.codes if c}
-        self.draw()
-
-    def model(self, code, m):
-        self.chosen[code] = m
         self.draw()
 
     def swap(self):

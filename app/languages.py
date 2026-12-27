@@ -51,9 +51,9 @@ def model(code, c=None):
     return next((m for m in models.LOCAL if (m.engine, m.name) == (p.get("engine"), p.get("model"))), None)
 
 
-def current(c=None):
-    """Like models.current(), for the language that is on."""
-    code = store.language()
+def current(c=None, code=None):
+    """Like models.current(), for the language that is on or another one at hand."""
+    code = code or store.language()
     if code == store.pair()[0]:
         return models.current(c)
     m = model(code, c)
@@ -65,13 +65,13 @@ def used(m):
     return any(model(code) is m for code in store.pair())
 
 
-def use(m, done):
-    """Another model for the language that is on."""
-    codes = store.pair()
+def use(m, done, code=None):
+    """Another model for the language that is on, or for another one at hand."""
+    codes, code = store.pair(), code or store.language()
     if len(codes) == 1:
         choose(codes[0], None, {codes[0]: m}, done)
     else:
-        choose(*codes, {**{code: model(code) for code in codes}, store.language(): m}, done)
+        choose(*codes, {**{c: model(c) for c in codes}, code: m}, done)
 
 
 def tidies(code=None, c=None):
