@@ -438,6 +438,8 @@ def _command(what):
 
 def _point_shortcut():
     """The talking shortcut starts the language that is on. False when the desktop refused."""
+    if not Gio.SettingsSchemaSource.get_default().lookup(KEYS, True):
+        return True  # another desktop: the person made the shortcut there. Asking for these settings would end the app
     s = shortcut_settings()
     if s.get_string("binding") and s.get_string("command") != _command(TALK):
         s.set_string("command", _command(TALK))
