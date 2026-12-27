@@ -244,7 +244,9 @@ def _reason(text):
 
 def transcribe(sound, engine, patience=60):
     """What the speech model writes for a sound file. engine: store.engine_words() of the language it is in."""
-    ok, out, err = _run([store.VOXTYPE, "-q", *engine, "transcribe", str(sound)], timeout=patience)
+    # Which service "cloud" is can only be said this way for one command. In the settings it would change the first language too.
+    where = ["env", "VOXTYPE_CLOUD_ENGINE=remote"] if "--source" in engine else []
+    ok, out, err = _run([*where, store.VOXTYPE, "-q", *engine, "transcribe", str(sound)], timeout=patience)
     if not ok:
         raise RuntimeError(_reason(err) if err.strip() else tr("The speech model did not answer"))
     # The command says what it does first; the text follows after an empty line.

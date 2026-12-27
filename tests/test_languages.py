@@ -205,6 +205,17 @@ class Online(Base):
         c["profiles"]["wordkeep-tr"] = {"engine": "whisper", "model": "small"}
         self.assertEqual(languages.current(c)[0], "local")
 
+    def test_a_sound_is_read_where_its_language_goes(self):
+        store.set_languages(["en", "tr"], "tr")
+        with mock.patch.object(store, "config", return_value={"engine": "cohere", "profiles": {"wordkeep-tr": {"engine": "remote", "model": "x", "language": "tr"}}}):
+            words = store.engine_words()
+        self.assertEqual(words, ["--source", "cloud", "--remote-model", "x", "--language", "tr"])
+        with mock.patch.object(models, "_run", return_value=(True, "\n\nHello", "")) as run:
+            self.assertEqual(models.transcribe("a.wav", words), "Hello")
+            self.assertIn("VOXTYPE_CLOUD_ENGINE=remote", run.call_args.args[0])
+            models.transcribe("a.wav", [])
+            self.assertNotIn("env", run.call_args.args[0])
+
     def test_another_model_for_the_first_language_leaves_it(self):
         store.set_languages(["en", "tr"], "en")
         store.write(store.CONFIG, self.LOCAL + '[profiles.wordkeep-tr]\nengine = "soniox"\n')
