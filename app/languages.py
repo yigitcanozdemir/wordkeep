@@ -95,23 +95,28 @@ def service(code, c=None):
 
 def use_online(o, key, model, address, done, code):
     """An online service for one of the languages at hand."""
-    first = store.pair()[0]
-    c = store.config()
-    for other in store.pair():
-        theirs = service(other, c)
-        if other != code and theirs and models.shared(theirs) and models.shared(o) and (theirs is not o or o.id == "custom" and address != c.get("whisper", {}).get("remote_endpoint")):
-            done(False, tr("{service} does not work beside {other}, which your other language uses", service=tr(o.title), other=tr(theirs.title)))
-            return
-    if code == first:
-        models.use_online(o, key, model, address, done)
-        return
+    models.use_online(o, key, model, address, done, lambda file: online_plan(o, model, address, code, file))
 
-    def changes(file):
-        command = cleanup(code) if tidies(code, c) else None
-        whisper = c.get("whisper", {})  # said outright, so the first language's Whisper stays on this computer
-        stay = [("whisper.mode", "local")] if models.shared(o) and "mode" not in whisper and "backend" not in whisper else []
-        return stay + models.second_changes(o, model, address, file, code, service(first, c), command), models.online_changes(o, model, address, file, code)
-    models.use_online(o, key, model, address, done, changes)
+
+def online_plan(o, model, address, code, file):
+    """(what to change, what to try), worked out when it is this change's turn: the languages can be others by then. Raises ValueError when it cannot be."""
+    c, codes = store.config(), store.pair()
+    if code not in codes:
+        raise ValueError(tr("The settings changed meanwhile. Please try again"))
+    whisper = c.get("whisper", {})
+    for other in codes:
+        theirs = service(other, c)
+        if other != code and theirs and models.shared(theirs) and models.shared(o) and (theirs is not o or o.id == "custom" and address != whisper.get("remote_endpoint")):
+            raise ValueError(tr("{service} does not work beside {other}, which your other language uses", service=tr(o.title), other=tr(theirs.title)))
+    if code == codes[0]:
+        return models.online_changes(o, model, address, file, code), True
+    first = service(codes[0], c)
+    if first is o and models.shared(o) and not model:
+        model = o.model or whisper.get("remote_model") or ""  # said outright, or it would quietly be the first language's
+    command = cleanup(code) if tidies(code, c) else None
+    # Said outright too, so the first language's Whisper stays on this computer.
+    stay = [("whisper.mode", "local")] if models.shared(o) and "mode" not in whisper and "backend" not in whisper else []
+    return stay + models.second_changes(o, model, address, file, code, first, command), models.online_changes(o, model, address, file, code)
 
 
 def used(m):

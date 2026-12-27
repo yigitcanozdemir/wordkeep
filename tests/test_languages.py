@@ -196,6 +196,17 @@ class Online(Base):
         second = self.LOCAL + '[whisper]\nremote_provider = "groq"\n[profiles.wordkeep-tr]\nengine = "remote"\n'
         self.assertFalse(self.use("mistral", "en", second)[0][0])
 
+    def test_a_language_that_is_gone_by_then_gets_nothing(self):
+        store.set_languages(["en", "de"], "en")
+        with self.assertRaises(ValueError):
+            languages.online_plan(self.BY["groq"], "", "", "tr", None)
+
+    def test_what_is_tried_is_what_is_used(self):
+        (ok, _), changes, trial = self.use("groq", "tr", 'engine = "whisper"\n[whisper]\nmode = "remote"\nremote_provider = "groq"\nremote_model = "another"\n')
+        self.assertTrue(ok)
+        self.assertEqual(dict(changes)["profiles.wordkeep-tr.model"], dict(trial)["whisper.remote_model"])
+        self.assertNotIn("whisper.remote_model", dict(changes))  # the first language keeps its own
+
     def test_it_is_shown_and_said(self):
         store.set_languages(["en", "tr"], "tr")
         c = {"engine": "cohere", "cohere": {"model": COHERE.name}, "whisper": {"remote_provider": "groq"}, "profiles": {"wordkeep-tr": {"engine": "remote"}}}
@@ -210,6 +221,9 @@ class Online(Base):
         with mock.patch.object(store, "config", return_value={"engine": "cohere", "profiles": {"wordkeep-tr": {"engine": "remote", "model": "x", "language": "tr"}}}):
             words = store.engine_words()
         self.assertEqual(words, ["--source", "cloud", "--remote-model", "x", "--language", "tr"])
+        with mock.patch.object(store, "config", return_value={"engine": "cohere", "profiles": {"wordkeep-tr": {"engine": "deepgram", "model": "nova-3", "language": "tr"}}}):
+            self.assertEqual(store.engine_words(), ["--engine", "deepgram", "--language", "tr"])
+        self.assertEqual(set(store.ONLINE), {o.id for o in models.ONLINE if not models.shared(o)})
         with mock.patch.object(models, "_run", return_value=(True, "\n\nHello", "")) as run:
             self.assertEqual(models.transcribe("a.wav", words), "Hello")
             self.assertIn("VOXTYPE_CLOUD_ENGINE=remote", run.call_args.args[0])

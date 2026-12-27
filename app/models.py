@@ -482,7 +482,7 @@ def online_changes(o, model="", address="", key=None, code=None):
 def second_changes(o, model, address, key, code, first, command):
     """For the second language, which is a profile. first: the service of the first one, or None. command: its clean-up, or None."""
     p = f"profiles.{store.profile(code)}"
-    base = [*_server_settings(o, address, key), *([] if first is o else [("whisper.remote_model", None)])] if shared(o) else list(o.extra)
+    base = [*_server_settings(o, address, key), *([] if first is o else [("whisper.remote_model", None)])] if shared(o) else [*o.extra, *([(f"{o.id}.model", model)] if model and first is not o else [])]  # there too: `voxtype transcribe` knows no profiles
     return [*base, (p, None), (f"{p}.engine", "remote" if shared(o) else o.id), *([(f"{p}.model", model)] if model else []), (f"{p}.language", code),
             *([(f"{p}.post_process_command", command)] if command else [])]
 
@@ -525,7 +525,8 @@ def _own_keys():
 
 def use_online(o, key, model, address, done, changes=None):
     """Saves the key if one was typed, tries the service, and switches. A new key that fails is not kept.
-    changes(key file or None): (what to change, what to try), for one of two languages."""
+    changes(key file or None): (what to change, what to try). Asked when nothing else is being changed."""
+    changes = changes or (lambda saved: (online_changes(o, model, address, saved, store.pair()[0]), True))
     if o.id == "custom" and not safe_address(address):
         done(False, tr("The address must start with https://, or be a computer in your own network"))
         return
@@ -544,13 +545,16 @@ def use_online(o, key, model, address, done, changes=None):
     def work():
         with _one:
             old = file.read_text() if file.exists() else None
+            try:
+                plan = changes(file if key or old is not None else None)
+            except ValueError as e:
+                return False, str(e)
             if key:
                 ok, message = save(key)
                 if not ok:
                     return ok, message
             try:
-                saved = file if file.exists() else None
-                ok, message = _apply(*(changes(saved) if changes else (online_changes(o, model, address, saved, store.pair()[0]), True)))
+                ok, message = _apply(*plan)
             except Exception as e:
                 ok, message = False, str(e)[:140]
             if not ok and key:

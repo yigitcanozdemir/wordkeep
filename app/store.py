@@ -48,6 +48,7 @@ UNIT = HOME / ".config/systemd/user/wordkeep-engine.service.d/microphone.conf" i
 PREFS = HOME / ".config/voxtype/app.json"
 RUN = Path(GLib.get_user_runtime_dir()) / "voxtype"
 BRIDGE = str(PACKAGE / "engine/voxtype-audio-bridge") if OURS else shutil.which("voxtype-audio-bridge") or str(HOME / ".local/bin/voxtype-audio-bridge")
+ONLINE = ("deepgram", "elevenlabs", "assemblyai", "soniox", "xai")  # Voxtype's engines that are services
 OVERLAY = "wordkeep@wordkeep.local"
 KEYS = "org.gnome.settings-daemon.plugins.media-keys"
 KEY_DIR = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
@@ -252,6 +253,8 @@ def engine_words():
     p = config().get("profiles", {}).get(profile(language()), {}) if language() != pair()[0] else {}
     if p.get("engine") == "remote":  # the profiles' word for Whisper at a service
         return ["--source", "cloud", *(w for key, word in (("model", "--remote-model"), ("language", "--language")) if p.get(key) for w in (word, p[key]))]
+    if p.get("engine") in ONLINE:  # its model is in the service's own settings: --model only takes the names of models on this computer
+        p = {**p, "model": None}
     here = ["--whisper-mode", "local"] if p.get("engine") == "whisper" else []  # or it goes where the first language's Whisper is
     return here + [w for key in ("engine", "model", "language") if p.get(key) for w in (f"--{key}", p[key])]
 
