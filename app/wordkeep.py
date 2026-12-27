@@ -245,6 +245,7 @@ class Window(Adw.ApplicationWindow):
         self.add_css_class("vx")
         self.popover, self.day, self.shown, self.gone, self.query = None, None, PAGE, {}, ""
         self.all, self.known, self.mics = [], store.names(), []
+        self.sounds = {f.name for f in keep.FOLDER.glob("*.flac")}
         self.packed = False  # days older than a week are read a moment later
         self.nav = {}
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=140, vexpand=True, hexpand=True)
@@ -280,7 +281,7 @@ class Window(Adw.ApplicationWindow):
         keys.connect("key-pressed", self.on_key)
         self.add_controller(keys)
         self.show_model()
-        self.watches = [store.watch(store.CONFIG, self.show_model), store.watch(store.RUN / "accel.json", self.show_model), store.watch(store.HISTORY, self.reload_soon), store.watch(keep.FOLDER, self.reload_soon), store.watch(store.TERMS, self.names_changed), store.watch(store.PREFS, self.prefs_seen)]
+        self.watches = [store.watch(store.CONFIG, self.show_model), store.watch(store.RUN / "accel.json", self.show_model), store.watch(store.HISTORY, self.reload_soon), store.watch(keep.FOLDER, self.sounds_changed), store.watch(store.TERMS, self.names_changed), store.watch(store.PREFS, self.prefs_seen)]
         self.spoken = store.language()
         self._soon = 0
         self.connect("close-request", self.on_close)
@@ -474,6 +475,13 @@ class Window(Adw.ApplicationWindow):
         s.connect("edge-reached", self.more)
         return s
 
+    def sounds_changed(self):
+        """A recording that is being made changes the folder all the time. Only finished ones matter."""
+        now = {f.name for f in keep.FOLDER.glob("*.flac")}
+        if now != self.sounds:
+            self.sounds = now
+            self.reload_soon()
+
     def reload_soon(self):
         if not self._soon:
             self._soon = GLib.timeout_add(200, self._reload_now)
@@ -610,7 +618,14 @@ class Window(Adw.ApplicationWindow):
 
         def really():
             if self.gone.pop(d.id, None):
-                store.forget(d, lambda ok: None if ok else self.say(tr("Could not delete it")))
+                app = self.get_application()
+                app.hold()  # the window may close before it is really deleted
+
+                def deleted(ok):
+                    app.release()
+                    if not ok:
+                        self.say(tr("Could not delete it"))
+                store.forget(d, deleted)
         self.say(tr("Deleted"), undo=back, then=really)
 
     def on_close(self, *_):
@@ -676,7 +691,7 @@ class Window(Adw.ApplicationWindow):
             p.popdown()
             right = store.corrected(d.text, h, first)
             if right != d.text:
-                store.run([store.VOXTYPE, "history", "correct", d.id, "--", right], lambda ok, out: self.reload() if ok else self.say(tr("The dictation in History could not be corrected")))
+                store.correct(d, right, lambda ok: self.reload() if ok else self.say(tr("The dictation in History could not be corrected")))
             self.say(tr("{name} learned", name=first))
         form = box(label(tr("It wrote"), "sub", "small"), heard_field, label(tr("Should be"), "sub", "small", margin_top=8), name_field, ask,
                    box(save, margin_top=12), vertical=True, gap=5, classes=("form",), width_request=320)

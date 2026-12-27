@@ -197,6 +197,11 @@ def drop_recordings():
         f.unlink(missing_ok=True)
 
 
+def correct(d, text, done):
+    """Another text for a dictation; done(ok) comes back on the interface thread."""
+    run([VOXTYPE, "history", "correct", d.id, "--", text], lambda ok, _out: done(ok))
+
+
 def forget(d, done):
     """Deletes a dictation and its sound; done(ok) comes back on the interface thread."""
     def deleted(ok, _out):

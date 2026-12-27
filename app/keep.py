@@ -19,8 +19,12 @@ HOME = Path.home()
 FOLDER = HOME / ".local/share/wordkeep-recordings"
 HISTORY = HOME / ".local/share/voxtype/history"
 SETTINGS = HOME / ".config/voxtype"
-TROUBLE = FOLDER / "trouble"  # there while the last one could not be kept. Settings says so
+TROUBLE = SETTINGS / "recording-trouble"  # there while the last one could not be kept. Settings says so
 DAYS, MOST = 7, 500 * 10**6  # at 11 KB a second, about 13 hours
+
+
+def settings():
+    return tomllib.loads((SETTINGS / "config.toml").read_text(encoding="utf-8"))
 
 
 def wanted():
@@ -29,14 +33,27 @@ def wanted():
         prefs = json.loads((SETTINGS / "app.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
         prefs = {}
-    history = tomllib.loads((SETTINGS / "config.toml").read_text(encoding="utf-8")).get("history", {})
+    history = settings().get("history", {})
     return prefs.get("recordings", True) is True and history.get("enabled") is True and not history.get("paused")
 
 
+def same_microphone():
+    """Voxtype can be told to use a device by its ALSA name, which nothing here can open for sure. Better no sound than another microphone's."""
+    return (settings().get("audio", {}).get("device") or "default") in ("default", "pulse", "pipewire")
+
+
+def known():
+    """The text of the last days in the history, or None when it cannot be read just now."""
+    try:
+        return "".join(f.read_text(encoding="utf-8", errors="replace") for f in HISTORY.glob("*.jsonl"))
+    except OSError:
+        return None
+
+
 def tidy_up(now=None):
-    """What is older than a week goes, then the oldest until the rest fits. False when something could not be deleted."""
+    """What is older than a week or has left the history goes, then the oldest until the rest fits. False when something could not be deleted."""
     now, room, good = now or time.time(), MOST, True
-    files = []
+    files, said = [], known() if FOLDER.is_dir() else None
     for f in [*FOLDER.glob("*.flac"), *FOLDER.glob(".*.part")]:
         try:
             files.append((f.stat().st_mtime, f.stat().st_size, f))
@@ -45,7 +62,8 @@ def tidy_up(now=None):
     for at, size, f in sorted(files, reverse=True):
         half = f.suffix == ".part"  # after two hours the computer was switched off in the middle
         room -= 0 if half else size
-        if now - at > 7200 if half else room < 0 or now - at > DAYS * 86400:
+        gone = said is not None and f'"{f.stem}"' not in said
+        if now - at > 7200 if half else gone or room < 0 or now - at > DAYS * 86400:
             try:
                 f.unlink(missing_ok=True)
             except OSError:
@@ -102,15 +120,16 @@ def find(start, before=(), patience=5):
     return None
 
 
-def record():
-    start = time.time()
+def record(start):
+    """True when all went well, also when there is nothing to keep."""
     if not wanted():
-        return
+        return True
+    if not same_microphone():
+        return False
     before = {d.get("id") for d in lines()}
     os.umask(0o077)
     FOLDER.mkdir(parents=True, exist_ok=True, mode=0o700)
     part = FOLDER / f".{int(start * 1000)}.part"
-    good = True
     try:
         # An hour is the longest dictation there is. Without the latency it hands over the sound in big pieces, and the last one is lost.
         sound = subprocess.Popen(["timeout", "3700", "parecord", "--latency-msec=30", "--channels=1", "--rate=16000", "--format=s16le", "--file-format=flac", str(part)],
@@ -124,17 +143,23 @@ def record():
             if good:
                 sound.terminate()
             sound.wait(5)
-        d = find(start, before)
-        if good and stays(d) and wanted():
+        if good and stays(d := find(start, before)) and wanted():
             part.rename(FOLDER / f"{d['id']}.flac")
+        return good
     except FileNotFoundError:
-        good = not wanted()  # deleted meanwhile, because somebody switched it off
-    except (OSError, subprocess.TimeoutExpired):
-        good = False
+        return not part.exists()  # deleted meanwhile, because somebody wanted all of them gone
     finally:
         part.unlink(missing_ok=True)
-        TROUBLE.unlink(missing_ok=True) if tidy_up() and good else TROUBLE.touch()
+
+
+def main():
+    good = False
+    try:
+        good = "--tidy" in sys.argv or record(time.time())
+    finally:
+        good = tidy_up() and good
+        TROUBLE.unlink(missing_ok=True) if good else TROUBLE.touch()
 
 
 if __name__ == "__main__":
-    tidy_up() if "--tidy" in sys.argv else record()
+    main()

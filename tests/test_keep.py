@@ -69,7 +69,26 @@ class Kept(unittest.TestCase):
             (keep.SETTINGS / "config.toml").write_text(f"[history]\n{history}\n")
             self.assertEqual(keep.wanted(), yes, (prefs, history))
 
+    def test_what_has_left_the_history_goes(self):
+        self.write(("here", time.time(), "delivered"))
+        here, gone = self.sound("here.flac"), self.sound("gone.flac")
+        with mock.patch.object(keep, "known", return_value=None):  # not readable just now
+            keep.tidy_up()
+        self.assertTrue(gone.exists())
+        keep.tidy_up()
+        self.assertEqual((here.exists(), gone.exists()), (True, False))
+
+    def test_never_another_microphone(self):
+        for device, yes in (("default", True), ("sysdefault:CARD=Yeti", False)):
+            (keep.SETTINGS / "config.toml").write_text(f'[history]\nenabled = true\n[audio]\ndevice = "{device}"\n')
+            self.assertEqual(keep.same_microphone(), yes)
+        with mock.patch.object(keep.subprocess, "Popen") as recorder, mock.patch.object(sys, "argv", ["keep.py"]):
+            keep.main()
+        self.assertFalse(recorder.called)
+        self.assertTrue(keep.TROUBLE.exists())  # Settings says so
+
     def test_old_ones_go_and_then_the_oldest_until_it_fits(self):
+        self.write(*((n, time.time(), "delivered") for n in ("old", "a", "b", "c")))
         self.sound("old.flac", days=8)
         self.sound(".1.part", days=1)
         a, b, c = (self.sound(f"{n}.flac", 200 * 10**6, days=d) for n, d in (("a", 3), ("b", 2), ("c", 1)))
@@ -116,6 +135,19 @@ class Kept(unittest.TestCase):
                     mock.patch.object(models, "_run", return_value=(True, "evet", "")) as run:
                 self.assertEqual(models.write_again(d, models.LOCAL[3], tidied), "evet" if calls else "şey evet")
             self.assertEqual(run.call_count, calls, kind)
+            self.assertTrue(not calls or "--here" in run.call_args[0][0])
+
+    def test_the_clean_up_itself_refuses_to_go_online(self):
+        """The choice can change between our look at it and the start of the clean-up."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("cleanup_here", Path(__file__).resolve().parents[1] / "cleanup/cleanup.py")
+        c = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(c)
+        (keep.SETTINGS / "app.json").write_text('{"cleanup": {"kind": "online", "service": "groq", "model": "x"}}')
+        with mock.patch.object(c, "HERE", str(keep.SETTINGS)):
+            for words, kind in ((["cleanup.py"], "online"), (["cleanup.py", "--here"], "rules")):
+                with mock.patch.object(sys, "argv", words):
+                    self.assertEqual(c.choice()["kind"], kind)
 
     def test_a_sound_becomes_a_plain_wav(self):
         a, b = keep.FOLDER / "a.wav", keep.FOLDER / "b.wav"

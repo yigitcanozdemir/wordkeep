@@ -260,7 +260,7 @@ def write_again(d, m, tidied):
             raise RuntimeError(tr("The recording could not be read")) from None
         text = transcribe(plain, words, 300)
     if text and tidied and tidy()["kind"] != "online":
-        ok, better, _err = _run([os.path.expanduser(store.CLEANUP), *([] if code == "en" else ["--language", code])], text)
+        ok, better, _err = _run([os.path.expanduser(store.CLEANUP), "--here", *([] if code == "en" else ["--language", code])], text)
         text = better.strip() if ok and better.strip() else text  # never less than what was heard
     return text
 

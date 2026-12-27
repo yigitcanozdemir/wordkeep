@@ -110,5 +110,4 @@ class Again(Gtk.Box):
     def keep(self, text):
         win = self.win
         win.popover and win.popover.popdown()
-        store.run([store.VOXTYPE, "history", "correct", self.d.id, "--", text],
-                  lambda ok, _out: win.reload() if ok else win.say(tr("The dictation in History could not be corrected")))
+        store.correct(self.d, text, lambda ok: win.reload() if ok else win.say(tr("The dictation in History could not be corrected")))

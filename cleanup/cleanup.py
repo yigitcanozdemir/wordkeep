@@ -145,7 +145,8 @@ def choice():
     try:
         with open(os.path.join(HERE, "app.json"), encoding="utf-8") as f:
             made = json.load(f)["cleanup"]
-            return made if made["kind"] in ("own", "ollama", "online") else {"kind": "rules"}
+            kinds = ("own", "ollama") if "--here" in sys.argv else ("own", "ollama", "online")  # --here: nothing may leave the computer
+            return made if made["kind"] in kinds else {"kind": "rules"}
     except (OSError, ValueError, KeyError, TypeError):
         return {"kind": "rules"}
 
