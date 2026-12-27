@@ -46,7 +46,6 @@ scripts/engine.py         # a second Voxtype and a virtual microphone: everythin
 ## Git
 
 - Branch from `main` (`feat/…`, `fix/…`, `docs/…`, `chore/…`), use Conventional Commits, and let the body say why. One change per pull request.
-- No AI attribution: no assistant trailers, "Generated with" lines or session links in commits, pull requests or issues.
 - GitHub Actions are pinned to commit SHAs with read-only permissions. Keep it so.
 - A change to this file, `CLAUDE.md`, `.claude/` or `scripts/` can make an agent run commands. Review it like code.
 - Ask before publishing a release, changing repository settings, or deleting anything outside this repository.
