@@ -20,5 +20,5 @@ Wordkeep is its own project. It uses released versions of Voxtype unchanged, thr
 ## What follows from it
 
 - Engine fixes go to Voxtype first. We wait on the last good version until they are released.
-- The app talks to Voxtype only in `app/store.py`, so the engine can be replaced.
+- The app talks to Voxtype only in `app/store.py` and `app/models.py`, so the engine can be replaced.
 - A new engine version is offered to people only after it passes our tests.

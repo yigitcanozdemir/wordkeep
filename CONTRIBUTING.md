@@ -16,7 +16,7 @@ A change that breaks one of these will not be merged:
 
 1. **It never rewords people.** The clean-up may drop fillers and stutters, fix punctuation and fix listed names. Nothing else.
 2. **Words are never lost.** When something fails, the person gets the original text.
-3. **It stays on the computer.** No voice, text or names are sent anywhere, and there is no tracking.
+3. **It stays on the computer unless the person chooses otherwise.** An online service is used only after they pick it and give their own key. There is no tracking.
 4. **It stays light.** No Electron, and nothing busy while the app is idle.
 5. **Voxtype stays unchanged.** Engine fixes go to Voxtype. See [docs/architecture.md](docs/architecture.md).
 
@@ -35,13 +35,13 @@ A change to the clean-up needs a test with the sentence that went wrong. A chang
 ## Code
 
 - Python with the standard library and PyGObject. Please ask before adding a dependency.
-- Reading and changing files or settings belongs in `app/store.py`. Drawing belongs in `app/draw.py`.
+- Reading and changing files or settings belongs in `app/store.py`, and models and services in `app/models.py`. Drawing belongs in `app/draw.py`.
 - Comments say why, not what.
 - Words in the app are short and plain. Colours, type and shapes follow [docs/brand.md](docs/brand.md).
 
 ## Working with a coding agent
 
-Welcome, and [AGENTS.md](AGENTS.md) is written for it. Codex, Claude Code and most others find it by themselves. You are the author of what you send: read it, run it, and be able to explain it. Leave out "Generated with" lines and assistant trailers.
+Welcome, and [AGENTS.md](AGENTS.md) is written for it. Codex, Claude Code and most others find it by themselves. You are the author of what you send: read it, run it, and be able to explain it.
 
 Big or costly decisions get a short record in [docs/adr/](docs/adr/) before the code.
 
