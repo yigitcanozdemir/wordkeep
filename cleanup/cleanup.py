@@ -166,7 +166,7 @@ def near_misses(text, terms):
         w = norm(m.group())
         if len(w) < 5 or not ORDINARY or w in ORDINARY or any(n in w or w in n for n in names):
             return m.group()
-        best = max(names, key=lambda n: difflib.SequenceMatcher(None, n, w).ratio())
+        best = max(names, key=lambda n: difflib.SequenceMatcher(None, n, w).ratio(), default="")
         return names[best] if difflib.SequenceMatcher(None, best, w).ratio() >= 0.8 else m.group()
 
     return re.sub(r"[A-Za-z]+", fix, text)

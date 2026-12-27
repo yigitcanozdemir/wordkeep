@@ -10,6 +10,11 @@ NAMES = {"claudecode", "codex", "hetzner", "docker"}
 
 
 class KeepsYourWords(unittest.TestCase):
+    def test_an_empty_names_list_does_not_stop_the_clean_up(self):
+        said = "So um I asked them to fix the tests"
+        self.assertEqual(c.near_misses(said, []), said)
+        self.assertEqual(c.near_misses(said, ["Claude Code"]), said)
+
     def test_a_reworded_answer_is_refused(self):
         said = "I want to go to the shop because I need some milk"
         self.assertEqual(c.merge(said, "I need to visit the store for milk", NAMES), said)
