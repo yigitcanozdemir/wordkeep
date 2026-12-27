@@ -31,8 +31,9 @@ OLLAMA = "http://127.0.0.1:11434"
 
 
 class Local:
-    def __init__(self, engine, name, title, about, size):
+    def __init__(self, engine, name, title, about, size, logo, languages):
         self.engine, self.name, self.title, self.about, self.size = engine, name, title, about, size
+        self.logo, self.languages = logo, languages
         self.file = MODELS / (f"ggml-{name}.bin" if engine == "whisper" else name)
 
     @property
@@ -42,13 +43,13 @@ class Local:
 
 # Sizes are what Voxtype 1.4.3 downloads.
 LOCAL = [
-    Local("cohere", "cohere-transcribe-2.0-Q8_0.gguf", "Cohere 2.0", "Best with accents and names. 14 languages", 2352361856),
-    Local("cohere", "cohere-transcribe-2.0-nano-Q8_0.gguf", "Cohere 2.0 Nano", "Small and quick. 14 languages", 527797280),
-    Local("parakeet", "parakeet-ultra-Q8_0.gguf", "Parakeet Ultra", "Very fast", 740363168),
-    Local("gguf", "Qwen3-ASR-1.7B-Q8_0.gguf", "Qwen3-ASR", "30 languages", 2185030624),
-    Local("whisper", "large-v3-turbo", "Whisper Turbo", "Around 99 languages. Can repeat itself in long dictations", 1624555275),
-    Local("whisper", "small.en", "Whisper Small", "English only, for older computers", 487614201),
-    Local("whisper", "base.en", "Whisper Base", "English only, for very old computers", 147964211),
+    Local("cohere", "cohere-transcribe-2.0-Q8_0.gguf", "Cohere 2.0", "Best with accents and names", 2352361856, "cohere", "14"),
+    Local("cohere", "cohere-transcribe-2.0-nano-Q8_0.gguf", "Cohere 2.0 Nano", "Small and quick", 527797280, "cohere", "14"),
+    Local("parakeet", "parakeet-ultra-Q8_0.gguf", "Parakeet Ultra", "Very fast", 740363168, "nvidia", ""),
+    Local("gguf", "Qwen3-ASR-1.7B-Q8_0.gguf", "Qwen3-ASR", "Good with many languages", 2185030624, "qwen", "30"),
+    Local("whisper", "large-v3-turbo", "Whisper Turbo", "Knows the most languages. Can repeat itself in long dictations", 1624555275, "openai", "99"),
+    Local("whisper", "small.en", "Whisper Small", "For older computers", 487614201, "openai", "English"),
+    Local("whisper", "base.en", "Whisper Base", "For very old computers", 147964211, "openai", "English"),
 ]
 
 
@@ -68,7 +69,7 @@ ONLINE = [
     Online("assemblyai", "AssemblyAI", None, "Dictation", extra=(("assemblyai.cleanup", "false"),)),
     Online("soniox", "Soniox", "", "60 languages", extra=(("soniox.streaming", "false"),)),
     Online("xai", "xAI", None, "Grok speech to text"),
-    Online("custom", "Your own server", "", "Anything that speaks the OpenAI format"),
+    Online("custom", "Your own server", "", "OpenAI format"),
 ]
 
 
@@ -101,6 +102,30 @@ def computer():
                 gpu, vram = "AMD graphics", n
     ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
     return {"gpu": gpu, "vram": vram, "ram": ram, "cores": os.cpu_count() or 1}
+
+
+def memory(pc):
+    """The graphics memory now: {'speech', 'tidy', 'used', 'total'} in bytes, or None when it cannot be read."""
+    if not pc["vram"]:
+        return None
+    now = {"speech": 0, "tidy": 0, "used": 0, "total": pc["vram"]}
+    ok, out, _err = _run(["nvidia-smi", "--query-compute-apps=used_memory,process_name", "--format=csv,noheader,nounits"], timeout=5)
+    if not ok:
+        try:
+            now["used"] = max(int(Path(f).read_text()) for f in glob.glob("/sys/class/drm/card*/device/mem_info_vram_used"))
+        except (OSError, ValueError):
+            return None
+        return now
+    for line in out.splitlines():
+        mb, _, name = line.partition(",")
+        if mb.strip().isdigit():
+            part = "speech" if "voxtype" in name else "tidy" if re.search(r"ollama|llama-server", name) else None
+            if part:
+                now[part] += int(mb) * 2**20
+    ok, out, _err = _run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], timeout=5)
+    used = [int(x) for x in out.split() if x.isdigit()]
+    now["used"] = max(used, default=0) * 2**20
+    return now
 
 
 def suggested(pc):

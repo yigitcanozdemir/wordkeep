@@ -25,6 +25,10 @@ The page is white or black. Colour is a signal, and there is only one block of i
 
 Rounded rectangles, not pills. Content lies flat on the page, with no boxes inside boxes. Lines between rows, not frames around them.
 
+## Show, then tell
+
+A drawing, a logo or an icon with a number comes before a sentence. An explanation waits behind the small info sign. When a page needs scrolling to be understood, it gets tabs. Icons without words carry a tooltip and a name for screen readers.
+
 ## Words
 
 Short, plain and about what the person gets. "Nothing heard", not "Transcription returned empty". Say what a setting does in one line.

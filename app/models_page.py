@@ -5,69 +5,140 @@ from gi.repository import Gtk, Pango  # noqa: E402
 
 import models  # noqa: E402
 import store  # noqa: E402
-from parts import box, button, empty, label  # noqa: E402
+from draw import Computer, Icon, Logo, Memory, Ring, Tabs  # noqa: E402
+from parts import box, button, empty, info, label  # noqa: E402
 
 
 class ModelsPage(Gtk.Box):
+    TABS = (("here", "This computer", "chip"), ("online", "Online", "globe"), ("tidy", "Tidying", "broom"))
+
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
-        self.win, self.pc, self.busy, self.ollama = win, None, None, []
+        self.win, self.pc, self.busy, self.ollama, self.memory = win, None, None, [], None
+        self.tabs = Tabs(self.TABS, lambda _key: self.draw())
+        self.body = box(vertical=True)
+        self.append(label("Models", "h1"))
+        self.append(self.tabs)
+        self.append(self.body)
+        self.tabs.set_margin_top(18)
 
     def fill(self):
         """Draws at once with what is known, and again when the slower facts are in."""
         self.draw()
-        if self.pc is None or not self.ollama:
-            def look():
-                self.pc = self.pc or models.computer()
-                self.ollama = models.ollama_models()
-                return True, ""
-            models.background(look, lambda *_: self.draw())
+
+        def look():
+            self.pc = self.pc or models.computer()
+            self.memory = models.memory(self.pc)
+            self.ollama = models.ollama_models()
+            return True, ""
+        models.background(look, lambda *_: self.draw())
 
     def draw(self):
-        empty(self)
+        empty(self.body)
         for d in models.Download.active.values():
             d.listeners.clear()
-        kind, now = models.current()
-        self.append(label("Models", "h1"))
-        title = now if kind == "other" else now.title
-        place = models.where()
-        self.append(label(f"{title} turns your voice into text" + (
-            f". Your voice is sent to {'that server' if now.id == 'custom' else title}." if kind == "online" else
-            f", on your {place}." if place else ", on this computer."), "lead", wrap=True, margin_top=12))
+        getattr(self, "draw_" + self.tabs.key)(*models.current())
 
-        self.head("On this computer", self.pc and " · ".join(filter(None, (
-            self.pc["gpu"] or "No graphics card found", self.pc["vram"] and f"{self.pc['vram'] / 2**30:.0f} GB",
-            f"{self.pc['cores']} processor threads", f"{self.pc['ram'] / 2**30:.0f} GB memory"))))
+    def grid(self, cells):
+        g = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, min_children_per_line=1, max_children_per_line=2,
+                        column_spacing=10, row_spacing=2, margin_top=16)
+        for c in cells:
+            g.append(c)
+            c.get_parent().set_focusable(False)
+        self.body.append(g)
+
+    def cell(self, logo, title, facts, state, act, tip, extra=()):
+        """One choice. The whole cell is the button; the sign at its end says what a tap does."""
+        texts = box(label(title, "strong", ellipsize=Pango.EllipsizeMode.END), vertical=True, gap=3, hexpand=True, valign=Gtk.Align.CENTER)
+        if facts:
+            texts.append(box(*facts, gap=12))
+        b = Gtk.Button(child=box(box(logo, classes=("logo",), valign=Gtk.Align.CENTER), texts, state, gap=14), hexpand=True, tooltip_text=tip)
+        b.add_css_class("cell")
+        b.update_property([Gtk.AccessibleProperty.LABEL], [f"{title}. {tip}"])
+        b.connect("clicked", lambda *_: act and act(b))
+        return box(b, *extra) if extra else b
+
+    def fact(self, icon, text):
+        return box(Icon(icon, 15), label(text, "small"), gap=5, classes=("sub",))
+
+    def sign(self, icon):
+        return Icon(icon, 22)
+
+    def chosen(self):
+        return box(Icon("check", 17), classes=("chosen",), valign=Gtk.Align.CENTER)
+
+    # ---- on this computer
+
+    def draw_here(self, kind, now):
+        self.body.append(self.hero(kind, now))
         best = self.pc and models.suggested(self.pc)
-        for m in sorted(models.LOCAL, key=lambda m: m.name != best):
-            self.row(m.title, m.about, self.local_controls(m, now), m.name == best and "Suggested for you")
+        self.grid(self.local(m, now, m.name == best) for m in sorted(models.LOCAL, key=lambda m: m.name != best))
 
-        self.head("Online, with your own key", "Your voice is sent to the company you choose, and they may charge you. "
-                  "Useful on a computer that is too slow. Your key stays in a private file on this computer.")
+    def hero(self, kind, now):
+        """The model in use on the machine it runs on, and how much of the memory that takes."""
+        pc, mem = self.pc or {"gpu": None, "cores": 8, "vram": 0}, self.memory
+        title = now if kind == "other" else now.title
+        logo = Logo(getattr(now, "logo", None) or getattr(now, "id", ""), title, 34)
+        top = box(logo, label(title, "words", wrap=True, valign=Gtk.Align.CENTER), gap=14, hexpand=True, valign=Gtk.Align.CENTER)
+        art = Computer(pc["gpu"], pc["cores"]) if self.pc else box(height_request=132)
+        if kind == "online":
+            art = box(Icon("mic", 46), label("· · ·", "words"), Icon("globe", 72), gap=16, height_request=132, halign=Gtk.Align.END)
+        tile = box(box(top, art, gap=20), vertical=True, gap=16, classes=("tile", "rest"), margin_top=18)
+        if mem and mem["total"] and kind != "online":
+            mine = mem["speech"] + mem["tidy"]
+            other = max(0, mem["used"] - mine)
+            tile.append(Memory(((mem["speech"], 1), (mem["tidy"], .62), (other, .3)), mem["total"]))
+            legend = box(gap=20)
+            for icon, size, tip in (("mic", mem["speech"], "Speech"), ("broom", mem["tidy"], "Tidying")):
+                if size:
+                    legend.append(box(Icon(icon, 17), label(models.size(size), "strong"), gap=6, tooltip_text=tip))
+            legend.append(box(hexpand=True))
+            legend.append(label(f"{models.size(mem['total'] - mem['used'])} free", "strong"))
+            tile.append(legend)
+        return tile
+
+    def local(self, m, now, best):
+        facts = [self.fact("globe", m.languages)] if m.languages else []
+        if m.languages == "English":
+            facts = [self.fact("globe", "EN")]
+        facts.append(self.fact("disk", models.size(m.size)))
+        if best:
+            facts.insert(0, label("Best fit", "tag"))
+        logo, d = Logo(m.logo, m.title), models.Download.active.get(m.name)
+        if d:
+            ring = Ring(d.part)
+            d.listeners.append(ring.set)
+            return self.cell(logo, m.title, facts, ring, lambda _b: d.stop(), "Stop the download")
+        if self.busy is m:
+            return self.cell(logo, m.title, facts, Gtk.Spinner(spinning=True), None, "Switching")
+        if not m.installed:
+            return self.cell(logo, m.title, facts, self.sign("download"), lambda _b: self.download(m), f"{m.about}. Download")
+        if m is now:
+            return self.cell(logo, m.title, facts, self.chosen(), None, f"{m.about}. In use")
+        bin = button("", lambda: self.ask_delete(bin, m), icon="bin", tip=f"Delete {m.title}")
+        return self.cell(logo, m.title, facts, self.sign("ring"), lambda _b: self.busy or (self.wait(m), models.use_local(m, self.switched(m.title))),
+                         f"{m.about}. Use it", (bin,))
+
+    # ---- online
+
+    def draw_online(self, kind, now):
+        self.body.append(box(Icon("mic", 20), Icon("globe", 20), label("Your voice goes to the company you pick.", hexpand=True),
+                             info("They may charge you. Your key stays in a private file on this computer, and Wordkeep always shows “Online” while you use one."),
+                             gap=10, classes=("sub",), margin_top=20))
+        cells = []
         for o in models.ONLINE:
-            self.row(o.title, o.about, self.online_controls(o, now))
-
-        self.head("Tidying", "Drops “um” and fixes names. Whatever you choose, it can never reword you: Wordkeep checks every word.")
-        self.tidying()
-
-    def head(self, text, about=None):
-        self.append(label(text, "h2", margin_top=40, margin_bottom=2 if about else 6))
-        if about:
-            self.append(label(about, "sub", wrap=True, margin_bottom=10))
-        self.first = True
-
-    def row(self, title, about, controls, tag=None):
-        name = box(label(title, "strong", ellipsize=Pango.EllipsizeMode.END), gap=10)
-        if tag:
-            name.append(label(tag, "tag"))
-        texts = box(name, vertical=True, gap=2, hexpand=True, valign=Gtk.Align.CENTER, margin_top=11, margin_bottom=11)
-        if about:
-            texts.append(label(about, "sub", "small", wrap=True))
-        self.append(box(texts, *controls, gap=8, classes=("setrow", "first") if self.first else ("setrow",)))
-        self.first = False
-
-    def in_use(self):
-        return label("In use", "strong", "inuse")
+            logo = Icon("server", 24) if o.id == "custom" else Logo(o.id, o.title)
+            if self.busy is o:
+                state, tip = Gtk.Spinner(spinning=True), "Trying it"
+            elif o is now:
+                state, tip = self.chosen(), "In use. Change it"
+            elif models.has_key(o):
+                state, tip = self.sign("ring"), "Use it"
+            else:
+                state, tip = self.sign("key"), "Set up" if o.id == "custom" else "Add your key"
+            cells.append(self.cell(logo, o.title, [label(o.about, "sub", "small", ellipsize=Pango.EllipsizeMode.END, max_width_chars=16)], state,
+                                   lambda b, o=o: self.busy or self.online_form(b, o), tip))
+        self.grid(cells)
 
     def wait(self, what):
         """Nothing else can be switched while one switch is being tried."""
@@ -81,27 +152,6 @@ class ModelsPage(Gtk.Box):
             self.win.show_model()
             self.win.say(f"{title} is in use" if ok else message)
         return done
-
-    # ---- on this computer
-
-    def local_controls(self, m, now):
-        d = models.Download.active.get(m.name)
-        if d:
-            share = label("", "strong", "num")
-
-            def tell(part):
-                share.set_text(f"{part:.0%} of {models.size(m.size)}")
-            tell(d.part)
-            d.listeners.append(tell)
-            return [share, button("Stop", d.stop, "btn")]
-        if self.busy is m:
-            return [label("Switching…", "sub")]
-        if not m.installed:
-            return [button(f"Download {models.size(m.size)}", lambda: self.download(m), "btn")]
-        if m is now:
-            return [self.in_use()]
-        bin = button("", lambda: self.ask_delete(bin, m), icon="bin", tip=f"Delete {m.title}")
-        return [bin, button("Use", lambda: (self.wait(m), models.use_local(m, self.switched(m.title))), "btn", sensitive=not self.busy)]
 
     def download(self, m):
         def done(ok, message):
@@ -118,18 +168,6 @@ class ModelsPage(Gtk.Box):
             self.draw()
         p = self.win.pop(parent, box(label(f"Delete {m.title}? You can download it again.", wrap=True, max_width_chars=28),
                                      button(f"Delete, frees {models.size(m.size)}", yes, "btn", "bad"), vertical=True, gap=14, classes=("form",)))
-
-    # ---- online
-
-    def online_controls(self, o, now):
-        if self.busy is o:
-            return [label("Trying it…", "sub")]
-        has = models.has_key(o)
-        if o is now:
-            more = button("Change", lambda: self.online_form(more, o), "btn", sensitive=not self.busy)
-            return [self.in_use(), more]
-        use = button("Use" if has else "Set up" if o.id == "custom" else "Add key", lambda: self.online_form(use, o), "btn", sensitive=not self.busy)
-        return [use]
 
     def online_form(self, parent, o):
         has, c = models.has_key(o), store.config()
@@ -165,7 +203,7 @@ class ModelsPage(Gtk.Box):
 
     # ---- tidying
 
-    def tidying(self):
+    def draw_tidy(self, _kind, _now):
         t = models.tidy()
         kind = t["kind"]
 
@@ -173,24 +211,28 @@ class ModelsPage(Gtk.Box):
             store.set_pref("cleanup", choice)
             self.draw()
             self.win.say(f"{title} is in use")
-        rules = [self.in_use()] if kind == "rules" else [button("Use", lambda: use({"kind": "rules"}, "Simple rules"), "btn")]
-        self.row("Simple rules", "No model. Instant, and fixes the names you taught it", rules)
-        for name, size in self.ollama:
-            mine = kind == "ollama" and t["model"] == name
+        # What it does, shown on a sentence.
+        said = label("", "example", wrap=True)
+        said.set_markup('So <s>um</s> I asked <s>cloud code</s> <span background="#FFD61F" foreground="#1C1600"> Claude Code </span> to fix the <s>the</s> tests')
+        self.body.append(box(said, info("It drops “um” and stutters and fixes names. It can never reword you, whatever model you choose: Wordkeep checks every word."),
+                             gap=12, margin_top=26, margin_bottom=6))
+
+        def pick(logo, title, facts, mine, choice, tip):
+            return self.cell(logo, title, facts, self.chosen() if mine else self.sign("ring"), None if mine else lambda _b: use(choice, title), "In use" if mine else tip)
+        cells = [pick(Icon("broom", 24), "Simple rules", [self.fact("bolt", "Instant")], kind == "rules", {"kind": "rules"}, "No model. Fixes the names you taught it")]
+        found = self.ollama or ([(t["model"], 0)] if kind == "ollama" else [])
+        for name, size in found:
             title = name.removesuffix(":latest")
-            self.row(title, f"On this computer, with Ollama. {models.size(size)}",
-                     [self.in_use()] if mine else [button("Use", lambda name=name, title=title: use({"kind": "ollama", "model": name}, title), "btn")])
-        if kind == "ollama" and t["model"] not in dict(self.ollama):
-            self.row(t["model"], "Chosen, but Ollama does not have it or is not running", [])
+            logo = next((k for k in ("qwen", "mistral", "cohere") if name.startswith(k)), "ollama")
+            facts = [self.fact("disk", models.size(size))] if size else [label("Ollama is not running", "sub", "small")]
+            cells.append(pick(Logo(logo, title), title, facts, kind == "ollama" and t["model"] == name, {"kind": "ollama", "model": name}, "On this computer, with Ollama"))
         mine = kind == "online"
-        if self.busy == "tidy":
-            controls = [label("Trying it…", "sub")]
-        else:
-            b = button("Change" if mine else "Set up", lambda: self.tidy_form(b, t), "btn", sensitive=not self.busy)
-            controls = [self.in_use(), b] if mine else [b]
+        state = Gtk.Spinner(spinning=True) if self.busy == "tidy" else self.chosen() if mine else self.sign("key")
         service = next((o.title for o in models.ONLINE if o.id == t.get("service")), "")
-        self.row(f"{service}, {t['model']}" if mine else "An online model", "Your text is sent there. " + (
-            "Uses the key above" if mine else "Groq, OpenAI, Mistral or Together AI, with your own key"), controls)
+        cells.append(self.cell(Logo(t["service"], service) if mine else Icon("globe", 24), t["model"] if mine else "Online", [
+            label(service if mine else "Your text is sent there", "sub", "small", ellipsize=Pango.EllipsizeMode.END, max_width_chars=22)], state,
+            lambda b: self.busy or self.tidy_form(b, t), "In use. Change it" if mine else "Groq, OpenAI, Mistral or Together AI, with your own key"))
+        self.grid(cells)
 
     def tidy_form(self, parent, t):
         services = [o for o in models.ONLINE if o.api]

@@ -85,25 +85,28 @@ def window():
         (RUN / "voxtype/state").write_text("idle")
         app.quit()
 
-    def end_of(scroll):
-        a = scroll.get_vadjustment()
-        a.set_value(a.get_upper())
+    def app_models():
+        return app.win.models_page.tabs
 
-    def settings_end():
-        app.win.popover and app.win.popover.popdown()
-        end_of(app.win.settings_scroll)
+    def app_settings():
+        return app.win.settings_tabs
 
     def key_form():
         import models
-        app.win.models_page.online_form(app.win.models_page.get_last_child().get_last_child(), models.ONLINE[0])
+        app.win.models_page.online_form(app.win.models_page.tabs, models.ONLINE[0])
+    def tab(tabs, key):
+        app.win.popover and app.win.popover.popdown()
+        tabs.choose(key)
+    pages, sets = app_models, app_settings
     steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("models", lambda: app.win.go("models")),
-             ("models-end", lambda: end_of(app.win.stack.get_child_by_name("models"))), ("key", key_form), ("settings", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("settings"))),
-             ("settings-end", settings_end), ("listening", live)]
+             ("models-online", lambda: tab(pages(), "online")), ("key", key_form), ("models-tidy", lambda: tab(pages(), "tidy")),
+             ("settings", lambda: app.win.go("settings")), ("settings-writing", lambda: tab(sets(), "Writing")),
+             ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("listening", live)]
     at = 1500
     for what, act in steps:
         GLib.timeout_add(at, lambda act=act: act() and False)
-        GLib.timeout_add(at + 700, lambda what=what: shot(what) and False)
-        at += 1300
+        GLib.timeout_add(at + 600, lambda what=what: shot(what) and False)
+        at += 950
     GLib.timeout_add(at, end)
     app.run(["wordkeep"])
 
