@@ -9,6 +9,7 @@
 - Misheard words as tags, with no commas to type
 - Report a problem or share an idea from Settings
 - Unusual words are compared with your names by sound, not by spelling
+- Read your names aloud, and Wordkeep learns how they sound in your voice
 - Everyday words can become a name only in sentences about it
 - A hamster
 - Clean-up that drops stutters and fixes names without rewording

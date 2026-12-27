@@ -29,6 +29,7 @@ If anything in the clean-up fails, what you said goes on unchanged.
 | `app/draw.py`, `app/logos.py` | Icons, company logos, the graphics card, tabs, the live voice line, the strip of a day |
 | `overlay/` | The bar over other apps. A GNOME Shell extension, because GNOME gives ordinary windows no way to stay on top without being managed like a window |
 | `cleanup/cleanup.py` | Voxtype runs it on every dictation: text in, text out |
+| `app/learn.py`, `app/read_page.py` | Names read aloud: records a sentence, asks the speech model what it hears, deletes the recording, keeps the words it wrote for the name |
 | `app/start.py` | The first start on a new computer. It adds what is missing and overwrites nothing |
 | `packaging/` | The Ubuntu and Debian package: the app, the clean-up, the bar, the font and a tested Voxtype, all in `/usr/lib/wordkeep` and the system's usual places |
 | `scripts/` | `check.sh` runs every check, `shots.sh` takes pictures in a hidden desktop, `engine.py` tests a Voxtype version, `logo.py` draws the logo and the picture in the README |
