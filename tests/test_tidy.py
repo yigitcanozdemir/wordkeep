@@ -83,6 +83,11 @@ class Offer(unittest.TestCase):
         self.assertNotIn("--port", unit)
         self.assertNotIn("AF_INET", unit)
 
+    def test_it_does_not_outlive_the_package(self):
+        for installed in (True, False):
+            with mock.patch.object(store, "INSTALLED", installed):
+                self.assertEqual("ConditionPathExists=/usr/lib/wordkeep\n" in tidy.settings(tidy.MODELS[0]), installed)
+
     def test_a_model_that_does_not_start_changes_nothing(self):
         store.PREFS.parent.mkdir(parents=True, exist_ok=True)
         store.set_pref("cleanup", {"kind": "rules"})

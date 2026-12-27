@@ -25,6 +25,7 @@ cat > /tmp/first.py <<'PYTHON'
 import sys
 sys.path.insert(0, "/usr/lib/wordkeep/app")
 import start, store, models, wordkeep
+assert store.INSTALLED and store.CLEANUP == "/usr/lib/wordkeep/cleanup/cleanup.py"
 assert store.OURS and store.SERVICE == "wordkeep-engine" and start.needed()
 m = next(m for m in models.LOCAL if m.name == models.suggested(models.computer()))
 start.write_settings(m.engine, m.name)
