@@ -32,8 +32,10 @@ def best(code, pc):
     first = next((m for m in fits if m.name == usual), None)
     if first:
         return first
-    order = ("gguf", "parakeet", "whisper") if pc["vram"] >= 4 * 2**30 else ("parakeet", "whisper")
-    return next((m for engine in order for m in sorted(fits, key=lambda m: m.size) if m.engine == engine), None)
+    strong, some = pc["vram"] >= 4 * 2**30, pc["vram"] >= 2 * 2**30
+    order = ("gguf", "parakeet", "whisper") if some else ("parakeet", "whisper")
+    # Of Qwen3-ASR the big one makes fewer mistakes; of the others the small one is quick enough for any computer.
+    return next((m for engine in order for m in sorted(fits, key=lambda m: m.size, reverse=strong and engine == "gguf") if m.engine == engine), None)
 
 
 def model(code, c=None):

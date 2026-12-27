@@ -71,8 +71,9 @@ def window():
     import models
     import store
     import wordkeep
-    from gi.repository import GLib
+    from gi.repository import GLib, Gtk
     store.set_shortcut("<Control>space")
+    models.ollama_models = lambda: [("qwen3.5:4b", 3389983735)]  # not what is on the computer that takes the pictures
     app = wordkeep.App()
 
     def live():
@@ -141,13 +142,25 @@ def window():
         app.win.language_changed()
         tab(sets(), "Languages")
 
+    def pick():
+        """The open list of languages, which is a window of its own."""
+        def find(w):
+            while w:
+                if isinstance(w, Gtk.DropDown) and w.get_enable_search():
+                    return w
+                found = find(w.get_first_child())
+                if found:
+                    return found
+                w = w.get_next_sibling()
+        find(app.win.settings_body).emit("activate")
+
     def tab(tabs, key):
         app.win.popover and app.win.popover.popdown()
         tabs.choose(key)
     pages, sets = app_models, app_settings
     steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
              ("models-online", lambda: tab(pages(), "online")), ("key", key_form), ("models-tidy", lambda: tab(pages(), "tidy")),
-             ("settings", lambda: app.win.go("settings")), ("settings-languages", two), ("settings-writing", lambda: tab(sets(), "Writing")),
+             ("settings", lambda: app.win.go("settings")), ("settings-languages", two), ("settings-pick", pick), ("settings-writing", lambda: tab(sets(), "Writing")),
              ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("welcome", lambda: app.win.welcome(True)), ("welcome-names", welcome_names),
              ("listening", lambda: (app.win.welcome(False), live()))]
     at = 1500

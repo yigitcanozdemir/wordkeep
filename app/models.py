@@ -53,6 +53,7 @@ LOCAL = [
     Local("cohere", "cohere-transcribe-2.0-nano-Q8_0.gguf", "Cohere 2.0 Nano", "Small and quick", 527797280, "cohere", COHERE),
     Local("parakeet", "parakeet-ultra-Q8_0.gguf", "Parakeet Ultra", "Very fast", 740363168, "nvidia", PARAKEET),
     Local("gguf", "Qwen3-ASR-1.7B-Q8_0.gguf", "Qwen3-ASR", "Good with many languages", 2185030624, "qwen", QWEN),
+    Local("gguf", "Qwen3-ASR-0.6B-Q8_0.gguf", "Qwen3-ASR Small", "Many languages, for smaller graphics cards", 850423456, "qwen", QWEN),
     Local("whisper", "large-v3-turbo", "Whisper Turbo", "Knows the most languages. Can repeat itself in long dictations", 1624555275, "openai", WHISPER),
     Local("whisper", "small", "Whisper Small", "Many languages, for older computers", 487601967, "openai", WHISPER),
     Local("whisper", "small.en", "Whisper Small English", "For older computers", 487614201, "openai", "en"),
@@ -383,8 +384,14 @@ def remove(m):
 # ---- the clean-up model
 
 def tidy():
-    """{'kind': 'rules'|'ollama'|'online', 'model': …, 'service': …}"""
+    """{'kind': 'rules'|'own'|'ollama'|'online', 'model': …, 'service': …}"""
     return store.prefs().get("cleanup") or {"kind": "ollama", "model": "qwen3.5:4b"}
+
+
+def judges():
+    """Whether the clean-up in use can tell a name from an everyday word in the language that is on."""
+    t, code = tidy(), store.language()
+    return t["kind"] != "rules" and code in t.get("judges", [code])
 
 
 def ollama_models():
@@ -396,7 +403,7 @@ def ollama_models():
     return sorted(((m["name"], m.get("size", 0)) for m in found if "completion" in m.get("capabilities", ["completion"])), key=lambda x: x[1])
 
 
-def use_tidy_online(o, key, model, done):
+def use_tidy_online(o, key, model, choose, done):
     """Asks the service one tiny question before choosing it, with the same request the clean-up makes."""
     def work():
         secret = key or (KEYS / o.id).read_text().strip()
@@ -414,6 +421,5 @@ def use_tidy_online(o, key, model, done):
             ok, _out, err = _run([store.VOXTYPE, "keys", "set", o.id], key)
             if not ok:
                 return False, _reason(err)
-        store.set_pref("cleanup", {"kind": "online", "service": o.id, "url": o.api, "model": model})
-        return True, ""
+        return choose({"kind": "online", "service": o.id, "url": o.api, "model": model})
     background(work, done)
