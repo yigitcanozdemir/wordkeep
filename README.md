@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="#why-wordkeep">Why</a> &nbsp;·&nbsp;
-  <a href="#try-it">Try it</a> &nbsp;·&nbsp;
+  <a href="#install">Install</a> &nbsp;·&nbsp;
   <a href="#how-it-keeps-your-words">How it works</a> &nbsp;·&nbsp;
   <a href="#what-comes-next">What comes next</a> &nbsp;·&nbsp;
   <a href="CONTRIBUTING.md">Contribute</a> &nbsp;·&nbsp;
@@ -29,7 +29,7 @@
 </picture>
 
 > [!NOTE]
-> Wordkeep is young. It runs every day on Ubuntu 26.04 with GNOME 50. A package for Ubuntu and Debian is ready and tested, and the first release is on its way.
+> Wordkeep is young. It runs every day on Ubuntu 26.04 with GNOME 50, and this is its first release. If something goes wrong, please [say so](../../issues).
 
 ## Why Wordkeep
 
@@ -42,7 +42,7 @@ Good speech models are free now, but using them on Linux often means a terminal 
 - **You can see what it does.** A small bar shows that it is listening. The Models page shows what runs on your graphics card and how much memory it takes.
 - **It picks a model for your computer.** Change it with one click, or use an online service with your own key if your computer is slow.
 - **Nothing you say is lost.** Search, copy or delete any dictation. You choose how long they are kept.
-- **Light.** A native Linux app that rests while you are not talking.
+- **Light.** A native Linux app. With one switch, the models leave your graphics memory while you are not talking.
 
 <table>
   <tr>
@@ -88,49 +88,30 @@ Your voice, your text and your names stay on your computer. Wordkeep has no acco
 
 **Online services are your choice.** On a slow computer you can use Groq, OpenAI, Mistral, Together AI, Deepgram, ElevenLabs, AssemblyAI, Soniox, xAI or your own server, with your own key. Your voice then goes to that company, and Wordkeep always shows "Online" when it does. Keys are kept in a private file on your computer.
 
-## Try it
+## Install
 
-You need Linux with GNOME 50, Python 3, GTK 4.16 or newer, libadwaita, and [Voxtype](https://github.com/peteonrails/voxtype#readme) 1.4.3 with a speech model, running as a user service.
+For Ubuntu 26.04, and Debian testing with GNOME 50, on a 64-bit Intel or AMD computer.
 
-These are the steps by hand. They have not been tried on a fresh computer yet, so please [open an issue](../../issues) if one fails.
+1. Download `wordkeep_…_amd64.deb` from the [newest release](../../releases/latest).
+2. Open a terminal in the folder where it is, and install it:
 
-**1. Get Wordkeep and its font**
+   ```sh
+   sudo apt install ./wordkeep_*_amd64.deb
+   ```
 
-```sh
-git clone https://github.com/yigitcanozdemir/wordkeep.git
-cd wordkeep
-mkdir -p ~/.local/share/fonts && cp fonts/MonaSans.ttf ~/.local/share/fonts/
-```
+3. Log out and back in, so your desktop finds the bar. Then open **Wordkeep**.
 
-**2. Open the app**
+The first start sets your keys and your microphone, and downloads the speech model that fits your computer. Everything else is optional: under **Models, Tidying** you can pick a small model that tidies better than the simple rules.
 
-```sh
-python3 app/wordkeep.py
-```
+The speech engine, [Voxtype](https://github.com/peteonrails/voxtype), is in the package. If you already run Voxtype yourself, Wordkeep uses yours and leaves its settings in place.
 
-Choose your shortcut and microphone in Settings.
+**Updating:** install the newer package the same way. **Removing:** `sudo apt remove wordkeep`. Your history, names and models stay in your home folder.
 
-**3. Add the bar, then log out and back in**
-
-```sh
-cp -r overlay ~/.local/share/gnome-shell/extensions/wordkeep@wordkeep.local
-gsettings set org.gnome.shell disable-user-extensions false
-```
-
-After you log back in, switch on "Show the bar while I talk" in Settings.
-
-**4. Add the clean-up (optional)**
-
-```sh
-cp cleanup/cleanup.py ~/.config/voxtype/ && chmod +x ~/.config/voxtype/cleanup.py
-touch ~/.config/voxtype/terms.txt
-```
-
-Then switch on "Tidy what I say" in Settings, and pick a model under Models, Tidying. Wordkeep downloads and runs it for you. Models from [Ollama](https://ollama.com) work too.
+To run it from the source instead, see [CONTRIBUTING.md](CONTRIBUTING.md#run-it-and-test-it).
 
 ## What comes next
 
-The first release as a package, with updates. Then a better ear for English words inside other languages, and listening to a dictation again. The whole list is in the [roadmap](docs/roadmap.md).
+Updates that arrive with the system's own, and packages for Fedora and Arch. Then a better ear for English words inside other languages, and History asking "Did you mean…?" when it is unsure about a name. The whole list is in the [roadmap](docs/roadmap.md).
 
 ### Where it runs
 
@@ -139,8 +120,8 @@ The aim is the same simple app on every desktop.
 | System | |
 |---|---|
 | Ubuntu 26.04 with GNOME 50 | Works today |
-| Debian and other GNOME 50 systems | Next, with the first packages |
-| Fedora and Arch | After that |
+| Debian testing with GNOME 50 | The package installs. Tell us how it runs |
+| Fedora and Arch | Next |
 | KDE and Hyprland | Planned. The bar has to be built for each |
 | macOS | Later |
 

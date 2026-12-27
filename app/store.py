@@ -42,7 +42,8 @@ VOXTYPE = str(PACKAGE / "engine/voxtype") if OURS else shutil.which("voxtype") o
 HISTORY = HOME / ".local/share/voxtype/history"
 CONFIG = HOME / ".config/voxtype/config.toml"
 TERMS = HOME / ".config/voxtype/terms.txt"
-CLEANUP = str(PACKAGE / "cleanup/cleanup.py") if OURS else "~/.config/voxtype/cleanup.py"
+INSTALLED = Path(__file__).resolve().is_relative_to(PACKAGE)  # also beside a Voxtype of the person's own
+CLEANUP = str(PACKAGE / "cleanup/cleanup.py") if INSTALLED else "~/.config/voxtype/cleanup.py"
 # The microphone is set here: in the person's own service, or beside the packaged one, which updates replace.
 UNIT = HOME / ".config/systemd/user/wordkeep-engine.service.d/microphone.conf" if OURS else HOME / ".config/systemd/user/voxtype.service"
 PREFS = HOME / ".config/voxtype/app.json"

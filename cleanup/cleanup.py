@@ -54,8 +54,8 @@ Reply with the text only."""
 
 def term_lines(file):
     path = os.path.join(HERE, file)
-    if file != "terms.txt" and not os.path.exists(path):
-        return []  # nothing learned in this language yet
+    if not os.path.exists(path):
+        return []  # no names yet, or nothing learned in this language
     with open(path, encoding="utf-8") as f:
         return [line.strip() for line in f if line.strip() and not line.strip().startswith("#")]
 

@@ -190,7 +190,7 @@ SETTINGS = """# Made by Wordkeep: its own clean-up model. Wordkeep writes this f
 Description=Wordkeep clean-up model (llama.cpp)
 StartLimitIntervalSec=60
 StartLimitBurst=3
-
+{condition}
 [Service]
 ExecStart="{program}" -m "{model}" --host %t/wordkeep/tidy.sock -c 4096 -np 1 --jinja --reasoning-budget 0 --no-ui --no-slots --offline{rest}
 Restart=on-failure
@@ -213,7 +213,8 @@ REST = 600  # seconds without a dictation
 
 def settings(m):
     """The service for one model. It sleeps by itself, and app/keep.py wakes it when a recording starts."""
-    return SETTINGS.format(program=PROGRAM, model=m.file, rest=f" --sleep-idle-seconds {REST}" if store.rests() else "")
+    return SETTINGS.format(program=PROGRAM, model=m.file, rest=f" --sleep-idle-seconds {REST}" if store.rests() else "",
+                           condition=f"ConditionPathExists={store.PACKAGE}\n" if store.INSTALLED else "")  # it does not run on after Wordkeep was removed
 
 
 class Line(http.client.HTTPConnection):
