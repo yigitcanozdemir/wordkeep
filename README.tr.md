@@ -160,4 +160,4 @@ Wordkeep ayrı bir projedir; Voxtype’ı geliştirenlerin yaptığı ya da dest
 
 ## Lisans
 
-[MIT](LICENSE). Voxtype, Mona Sans ve [Lobe Icons](https://github.com/lobehub/lobe-icons) kendi lisanslarıyla gelir; hepsi [licenses/](licenses/) klasöründe. Şirket logoları sahiplerine aittir ve yalnızca kimin modelinin kullanıldığını gösterir.
+[MIT](LICENSE). Voxtype, Silero VAD, Mona Sans ve [Lobe Icons](https://github.com/lobehub/lobe-icons) kendi lisanslarıyla gelir; hepsi [licenses/](licenses/) klasöründe. Şirket logoları sahiplerine aittir ve yalnızca kimin modelinin kullanıldığını gösterir.

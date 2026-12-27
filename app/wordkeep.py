@@ -289,7 +289,7 @@ class Window(Adw.ApplicationWindow):
         if start.needed():
             self.welcome(True)
         else:
-            models.notice_silence(lambda *_: None)
+            models.notice_silence(lambda ok, why: None if ok else self.say(why))
 
     SETTINGS = (("Talking", "Talking", "mic"), ("Languages", "Languages", "globe"), ("Writing", "Writing||a tab of the settings", "teach"), ("Keeping", "History", "history"), ("App", "App", "look"))
     PAGES = (("history", "History", "history"), ("names", "Names", "names"), ("models", "Models", "models"), ("settings", "Settings", "settings"))

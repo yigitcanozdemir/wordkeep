@@ -22,6 +22,7 @@ import time
 import urllib.request
 import wave
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 REAL_HOME = Path.home()
@@ -93,6 +94,7 @@ def main():
     (tmp / "bin/systemctl").write_text(f'''#!/bin/sh
 case "$2" in
 restart) [ -f {tmp}/pid ] && kill "$(cat {tmp}/pid)" 2>/dev/null; sleep .3; rm -f {run}/voxtype/state
+    export DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent  # no icons or messages on the real desktop
     setsid {VOXTYPE} -q daemon >>{tmp}/daemon.log 2>&1 & echo $! >{tmp}/pid ;;
 is-active) kill -0 "$(cat {tmp}/pid)" 2>/dev/null && echo active || echo failed ;;
 esac
@@ -257,7 +259,10 @@ def tests(home, run, wav, address):
             link.rmdir()
             link.symlink_to(side / "first")
             models._apply([("engine", m.engine), (f"{m.engine}.model", m.name), ("whisper.mode", "local")], False)
-            ok = models.get_detector() and models._applied(list(models.DETECTOR.items()), False)[0]
+            done = []
+            with mock.patch.object(models, "background", lambda work, then: then(*work())):
+                models.notice_silence(lambda *a: done.append(a))
+            ok = done[0][0] and store.config()["vad"]["model"] == str(models.DETECTOR)
             short = [dictate(None, s)[1] for s in (.3, .3, .8, 1.5)]
             check("writes nothing when nobody spoke", ok and not any(short), str(short))
             (side / "second").mkdir()

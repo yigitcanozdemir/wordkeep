@@ -279,22 +279,21 @@ def use_microphone(name, done):
     background(work, done)
 
 
-DETECTOR = {"vad.enabled": "true", "vad.backend": "whisper", "vad.threshold": "0.5"}
-
-
-def get_detector():
-    """A small model of 0.9 MB that hears whether anybody spoke. Without it the speech models write "Okay" for silence.
-    The engine downloads and checks it."""
-    return _run([store.VOXTYPE, "setup", "vad"], timeout=120)[0] and (MODELS / "ggml-silero-vad.bin").exists()
+# Silero, 0.9 MB, comes with the app: it hears whether anybody spoke. Without it the speech models write "Okay" for silence.
+DETECTOR = Path(__file__).resolve().with_name("silero-vad.bin")
 
 
 def notice_silence(done):
-    """For settings from before Wordkeep did this. What somebody chose stays, and without a network the next opening tries again."""
+    """For settings from before Wordkeep did this, and when the app has moved. What somebody chose stays."""
     def work():
         with _one:
-            if not store.CONFIG.exists() or "vad" in store.config():
-                return True, ""
-            return _applied(list(DETECTOR.items()), False) if get_detector() else (False, "")
+            c = store.config()
+            now = c.get("vad")
+            ours = now is not None and Path(now.get("model") or "").name == DETECTOR.name
+            if not c or (now is not None and not ours) or (ours and now["model"] == str(DETECTOR)) or store.state() in ("off", "stopped"):
+                return True, ""  # a dictation that is switched off is not switched on for this
+            quiet = [] if "on_no_speech" in c.get("output", {}).get("notification", {}) else [("output.notification.on_no_speech", "false")]
+            return _applied([("vad.enabled", "true"), ("vad.backend", "whisper"), ("vad.model", str(DETECTOR)), *quiet][2 * ours:], False)
     background(work, done)
 
 
