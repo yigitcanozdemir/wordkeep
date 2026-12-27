@@ -1,0 +1,265 @@
+"""The clean-up model Wordkeep runs itself: what is on offer, getting it, and the service it runs in (ADR-0007)."""
+import hashlib
+import http.client
+import json
+import os
+import shutil
+import socket
+import tarfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from gi.repository import GLib
+
+import models
+import store
+
+DATA = store.HOME / ".local/share/wordkeep"
+SOCKET = Path(GLib.get_user_runtime_dir()) / "wordkeep/tidy.sock"
+SERVICE = "wordkeep-tidy"
+UNIT = store.HOME / f".config/systemd/user/{SERVICE}.service"
+
+
+class File:
+    """Something to download, pinned to one version and known by its fingerprint."""
+    def __init__(self, url, size, sha256):
+        self.url, self.size, self.sha256 = url, size, sha256
+
+
+BUILD = "b13731"
+ENGINE = File(f"https://github.com/ggml-org/llama.cpp/releases/download/{BUILD}/llama-{BUILD}-bin-ubuntu-vulkan-x64.tar.gz",
+              29531576, "f0ee3292df6e2fcdf71dafc6469f0f7173689f60d0ded1b3454a0a70fa1510dd")
+PROGRAM = DATA / f"llama-{BUILD}/llama-server"
+
+
+class Model(File):
+    """judges: the languages in which it was measured never to take an everyday word for a name. In others it only tidies."""
+    def __init__(self, title, about, logo, judges, repo, version, name, size, sha256):
+        super().__init__(f"https://huggingface.co/{repo}/resolve/{version}/{name}", size, sha256)
+        self.title, self.about, self.logo, self.judges, self.name = title, about, logo, judges.split(), name
+        self.file = DATA / "models" / name
+
+    @property
+    def installed(self):
+        return self.file.exists()
+
+
+MODELS = [
+    Model("Gemma 4 E4B", "Tidies best, in English and Turkish", "google", "en", "google/gemma-4-E4B-it-qat-q4_0-gguf", "4b4a2c1d584be7264f87aac328a1bc739ce81b6c",
+          "gemma-4-E4B_q4_0-it.gguf", 5154941280, "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"),
+    Model("Qwen3.5 4B", "Best at telling a name from an everyday word", "qwen", "en tr", "ggml-org/Qwen3.5-4B-GGUF", "8d43d974efc48399cb58957ad49c8b26bf5a109c",
+          "Qwen3.5-4B-Q4_K_M.gguf", 3032091584, "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"),
+    Model("Ministral 3 3B", "Good punctuation, a little smaller", "mistral", "en", "mistralai/Ministral-3-3B-Instruct-2512-GGUF", "eb599d408350ea2bb60452cb86be7c7b2fc28227",
+          "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf", 2147023008, "9ed150d4367e68df0ac8e1540f6ddc65b42d0ee26378329d1ecbca60f93fc5f8"),
+    Model("Qwen3.5 2B", "Small, also without a graphics card. Only tidies", "qwen", "", "unsloth/Qwen3.5-2B-GGUF", "f6d5376be1edb4d416d56da11e5397a961aca8ae",
+          "Qwen3.5-2B-Q4_K_M.gguf", 1280835840, "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223"),
+]
+
+
+def best(pc):
+    """The one to suggest. The speech model needs about 3 GB beside it."""
+    if pc["vram"] >= 8 * 2**30:
+        return MODELS[0]
+    return next(m for m in MODELS if m.title == "Qwen3.5 4B") if pc["vram"] >= 6 * 2**30 else None
+
+
+def model(name):
+    return next((m for m in MODELS if m.name == name), None)
+
+
+# ---- downloads
+
+class Stopped(Exception):
+    pass
+
+
+def fetch(file, to, tell, stopped):
+    """Downloads to a part file, goes on where an earlier try ended, and keeps the result only when its fingerprint is right."""
+    to.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    part = to.with_name(to.name + ".part")
+    have = part.stat().st_size if part.exists() else 0
+    if have < file.size:
+        if shutil.disk_usage(to.parent).free < file.size - have + 500 * 10**6:
+            raise OSError("There is not enough free space on the disk")
+        ask = urllib.request.Request(file.url, headers={"User-Agent": "Wordkeep", **({"Range": f"bytes={have}-"} if have else {})})
+        with urllib.request.urlopen(ask, timeout=30) as r, open(part, "ab" if r.status == 206 else "wb") as f:
+            have = f.tell()
+            while block := r.read(1 << 20):
+                if stopped():
+                    raise Stopped
+                f.write(block)
+                have += len(block)
+                if have > file.size:
+                    break
+                tell(have)
+    with open(part, "rb") as f:
+        right = hashlib.file_digest(f, "sha256").hexdigest() == file.sha256
+    if not right:
+        part.unlink()
+        raise OSError("The download was damaged. Please try again")
+    os.replace(part, to)
+
+
+def install_engine(tell, stopped):
+    if PROGRAM.exists():
+        return
+    packed = DATA / "engine.tar.gz"
+    fetch(ENGINE, packed, tell, stopped)
+    fresh = DATA / "engine.new"
+    shutil.rmtree(fresh, ignore_errors=True)
+    with tarfile.open(packed) as t:
+        t.extractall(fresh, filter="data")
+    folder = next(p.parent for p in fresh.rglob("llama-server"))
+    shutil.rmtree(PROGRAM.parent, ignore_errors=True)
+    os.replace(folder, PROGRAM.parent)
+    shutil.rmtree(fresh, ignore_errors=True)
+    packed.unlink()
+
+
+class Download:
+    """The engine, if it is not there yet, and one model. The same face as models.Download, so the page draws both alike."""
+
+    def __init__(self, m, done):
+        self.m, self.done, self.part, self.stopped, self.listeners = m, done, 0.0, False, []
+        models.Download.active[m.name] = self
+        threading.Thread(target=self.work, daemon=True).start()
+
+    def work(self):
+        before = 0 if PROGRAM.exists() else ENGINE.size
+        whole = before + self.m.size
+
+        def tell(start):
+            def at(have):
+                part = (start + have) / whole
+                if part - self.part > .004 or part >= 1:
+                    self.part = part
+                    GLib.idle_add(self.tell)
+            return at
+        try:
+            install_engine(tell(0), lambda: self.stopped)
+            fetch(self.m, self.m.file, tell(before), lambda: self.stopped)
+            ok, message = True, ""
+        except Stopped:
+            ok, message = False, ""
+        except urllib.error.URLError:
+            ok, message = False, "The download could not be reached. Try again to go on where it ended"
+        except Exception as e:  # the person must see a failure, whatever it was
+            ok, message = False, str(e)[:140]
+
+        def end():
+            models.Download.active.pop(self.m.name, None)
+            self.done(ok, message)
+        GLib.idle_add(lambda: end() and False)
+
+    def tell(self):
+        for f in list(self.listeners):
+            f(self.part)
+        return False
+
+    def stop(self):
+        self.stopped = True
+
+
+def remove(m):
+    if models.tidy().get("model") == m.name:
+        return False
+    m.file.unlink(missing_ok=True)
+    return True
+
+
+# ---- running it
+
+SETTINGS = """# Made by Wordkeep: its own clean-up model. Wordkeep writes this file again when you pick another one.
+[Unit]
+Description=Wordkeep clean-up model (llama.cpp)
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+ExecStart="{program}" -m "{model}" --host %t/wordkeep/tidy.sock -c 4096 -np 1 --jinja --reasoning-budget 0 --no-ui --no-slots --offline
+Restart=on-failure
+RestartSec=3
+RuntimeDirectory=wordkeep
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=graphical-session.target
+"""
+
+
+class Line(http.client.HTTPConnection):
+    """HTTP over the private socket."""
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(str(SOCKET))
+
+
+def ask(path, body=None, timeout=5):
+    line = Line("wordkeep", timeout=timeout)
+    try:
+        line.request("POST" if body else "GET", path, json.dumps(body) if body else None, {"Content-Type": "application/json"})
+        r = line.getresponse()
+        return r.status, json.loads(r.read())
+    finally:
+        line.close()
+
+
+def start(m):
+    """Writes the service, starts it and waits until it has answered once: the first answer can take ten seconds."""
+    UNIT.parent.mkdir(parents=True, exist_ok=True)
+    store.write(UNIT, SETTINGS.format(program=PROGRAM, model=m.file))
+    models._run(["systemctl", "--user", "daemon-reload"])
+    models._run(["systemctl", "--user", "reset-failed", SERVICE])
+    models._run(["systemctl", "--user", "enable", SERVICE])
+    if not models._run(["systemctl", "--user", "restart", SERVICE])[0]:
+        return False
+    until = time.monotonic() + 90
+    while time.monotonic() < until:
+        try:
+            if ask("/health")[0] == 200:
+                body = {"messages": [{"role": "user", "content": "Reply with: ok"}], "max_tokens": 4, "chat_template_kwargs": {"enable_thinking": False}}
+                return bool(ask("/v1/chat/completions", body, 60)[1]["choices"])
+        except (OSError, ValueError, KeyError, http.client.HTTPException):
+            if models._run(["systemctl", "--user", "is-failed", SERVICE])[0]:
+                return False
+        time.sleep(.3)
+    return False
+
+
+def stop():
+    models._run(["systemctl", "--user", "disable", "--now", SERVICE])
+
+
+def use(m, done):
+    """Switches to it once it has answered. When it does not start, what was in use before stays."""
+    def work():
+        before = models.tidy()
+        if start(m):
+            store.set_pref("cleanup", {"kind": "own", "model": m.name, "judges": m.judges})
+            return True, ""
+        old = model(before.get("model")) if before["kind"] == "own" else None
+        if old:
+            start(old)
+        else:
+            stop()
+        return False, f"{m.title} did not start on this computer"
+    models.background(work, done)
+
+
+def choose(choice):
+    """Rules, Ollama or a service: our own model is not needed any more and frees its memory."""
+    store.set_pref("cleanup", choice)
+    if UNIT.exists():
+        stop()
+    return True, ""
+
+
+def use_other(choice, done):
+    models.background(lambda: choose(choice), done)

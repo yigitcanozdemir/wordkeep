@@ -51,6 +51,8 @@ class Models(Base):
     def test_turkish_never_offers_cohere(self):
         self.assertNotIn(COHERE, languages.speakers("tr"))
         self.assertIs(languages.best("tr", BIG), QWEN)
+        self.assertEqual(languages.best("tr", {**BIG, "vram": 3 * 2**30}).title, "Qwen3-ASR Small")
+        self.assertEqual(languages.best("tr", SMALL).title, "Whisper Small")
         self.assertIs(languages.best("en", BIG), COHERE)
 
     def test_a_model_that_does_not_speak_it_is_refused(self):

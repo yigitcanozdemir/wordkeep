@@ -608,7 +608,7 @@ class Window(Adw.ApplicationWindow):
             save.set_sensitive(bool(h and n))
             common = store.everyday(h)
             ask.set_visible(common)
-            can_judge = models.tidy()["kind"] != "rules"
+            can_judge = models.judges()
             what_label.set_visible(can_judge)
             what_field.set_visible(can_judge)
             what_label.set_text(f"What is {n or 'it'}?")

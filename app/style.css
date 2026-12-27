@@ -1,6 +1,8 @@
 .vx, .vx popover, .vx popover > contents, .vx entry, .vx entry > text, .vx toast, .vx button { font-family: "Mona Sans", sans-serif; }
 .vx { font-size: 16px; }
 window.vx { background: var(--base); color: var(--ink); }
+/* libadwaita paints what we do not style in the accent colour of the desktop. Here it is ours. */
+.vx { --accent-color: var(--ink); --accent-bg-color: var(--solid); --accent-fg-color: var(--on-solid); }
 .white { --base:#E7EAED; --page:#FFFFFF; --ink:#0E1012; --sub:#585E66; --hair:rgba(14,16,18,.10); --chip:#EFF1F3; --press:#DFE3E7; --here:#D3D8DC; --solid:#0E1012; --on-solid:#FFFFFF; --pop:#FFFFFF; --bad:#C22A18; }
 .black { --base:#000000; --page:#13161A; --ink:#F4F5F6; --sub:#9BA2AB; --hair:rgba(255,255,255,.10); --chip:#22262C; --press:#2E333A; --here:#1F2226; --solid:#F4F5F6; --on-solid:#0E1012; --pop:#1D2126; --bad:#FF8A78; }
 .vx .sheet { background: var(--page); border-radius: 20px; margin: 10px 10px 10px 0; }
@@ -88,6 +90,8 @@ window.vx { background: var(--base); color: var(--ink); }
 .vx dropdown > button:hover { background: var(--press); }
 .vx popover > contents { background: var(--pop); color: var(--ink); border-radius: 16px; border: 1px solid var(--hair); padding: 6px; box-shadow: 0 14px 38px -10px rgba(0,0,0,.42); }
 .vx popover > arrow { background: none; border: none; }
+.vx popover .dropdown-searchbar { padding: 4px 4px 8px; border: none; background: none; }
+.vx popover .dropdown-searchbar > entry, .vx popover entry.search { min-height: 40px; background: var(--chip); color: var(--ink); border: none; border-radius: 10px; box-shadow: none; outline: none; }
 .vx popover listview { background: none; }
 .vx popover listview > row { min-height: 40px; padding: 0 12px; border-radius: 10px; background: none; outline: none; }
 .vx popover listview > row:hover, .vx popover listview > row:selected { background: var(--chip); color: var(--ink); }

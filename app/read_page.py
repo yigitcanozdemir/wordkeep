@@ -139,7 +139,7 @@ class ReadPage(Gtk.Box):
     def show_result(self):
         empty(self)
         self.append(label("How your names came out", "h1", wrap=True))
-        judge, self.meaning = models.tidy()["kind"] != "rules", {}
+        judge, self.meaning = models.judges(), {}
         rows = box(vertical=True, margin_top=20)
         for i, name in enumerate(self.chosen):
             unusual, common = learn.sort(self.forms[name])
@@ -160,7 +160,7 @@ class ReadPage(Gtk.Box):
                                                                               "Without one, these words are not learned."), gap=4))
                 row.append(field)
             elif common:
-                row.append(label(f"“{common[0]}” is everyday speech. Learning it needs a model, under Models, Tidying.", "sub", "small", wrap=True))
+                row.append(label(f"“{common[0]}” is everyday speech. Learning it needs a model that can judge it, such as Qwen3.5 4B, under Models, Tidying.", "sub", "small", wrap=True))
             row.get_first_child().set_margin_top(14)
             row.get_last_child().set_margin_bottom(14)
             rows.append(row)

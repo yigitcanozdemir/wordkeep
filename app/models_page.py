@@ -6,6 +6,7 @@ from gi.repository import Gtk, Pango  # noqa: E402
 import languages  # noqa: E402
 import models  # noqa: E402
 import store  # noqa: E402
+import tidy  # noqa: E402
 from draw import Computer, Icon, Logo, Memory, Ring, Tabs  # noqa: E402
 from parts import box, button, empty, info, label  # noqa: E402
 
@@ -165,10 +166,10 @@ class ModelsPage(Gtk.Box):
         models.Download(m, done)
         self.draw()
 
-    def ask_delete(self, parent, m):
+    def ask_delete(self, parent, m, remove=models.remove):
         def yes():
             p.popdown()
-            models.remove(m)
+            remove(m)
             self.draw()
         p = self.win.pop(parent, box(label(f"Delete {m.title}? You can download it again.", wrap=True, max_width_chars=28),
                                      button(f"Delete, frees {models.size(m.size)}", yes, "btn", "bad"), vertical=True, gap=14, classes=("form",)))
@@ -212,9 +213,9 @@ class ModelsPage(Gtk.Box):
         kind = t["kind"]
 
         def use(choice, title):
-            store.set_pref("cleanup", choice)
-            self.draw()
-            self.win.say(f"{title} is in use")
+            if not self.busy:
+                self.wait("tidy-" + title)
+                tidy.use_other(choice, self.switched(title))
         # What it does, shown on a sentence.
         said = label("", "example", wrap=True)
         said.set_markup('So <s>um</s> I asked <s>cloud code</s> <span background="#FFD61F" foreground="#1C1600"> Claude Code </span> to fix the <s>the</s> tests')
@@ -224,11 +225,13 @@ class ModelsPage(Gtk.Box):
         def pick(logo, title, facts, mine, choice, tip):
             return self.cell(logo, title, facts, self.chosen() if mine else self.sign("ring"), None if mine else lambda _b: use(choice, title), "In use" if mine else tip)
         cells = [pick(Icon("broom", 24), "Simple rules", [self.fact("bolt", "Instant")], kind == "rules", {"kind": "rules"}, "No model. Fixes the names you taught it")]
+        best = self.pc and tidy.best(self.pc)
+        cells += [self.own(m, kind == "own" and t["model"] == m.name, m is best) for m in tidy.MODELS]
         found = self.ollama or ([(t["model"], 0)] if kind == "ollama" else [])
         for name, size in found:
             title = name.removesuffix(":latest")
             logo = next((k for k in ("qwen", "mistral", "cohere") if name.startswith(k)), "ollama")
-            facts = [self.fact("disk", models.size(size))] if size else [label("Ollama is not running", "sub", "small")]
+            facts = [self.fact("disk", models.size(size)), label("Ollama", "sub", "small")] if size else [label("Ollama is not running", "sub", "small")]
             cells.append(pick(Logo(logo, title), title, facts, kind == "ollama" and t["model"] == name, {"kind": "ollama", "model": name}, "On this computer, with Ollama"))
         mine = kind == "online"
         state = Gtk.Spinner(spinning=True) if self.busy == "tidy" else self.chosen() if mine else self.sign("key")
@@ -237,6 +240,27 @@ class ModelsPage(Gtk.Box):
             label(service if mine else "Your text is sent there", "sub", "small", ellipsize=Pango.EllipsizeMode.END, max_width_chars=22)], state,
             lambda b: self.busy or self.tidy_form(b, t), "In use. Change it" if mine else "Groq, OpenAI, Mistral or Together AI, with your own key"))
         self.grid(cells)
+
+    def own(self, m, mine, best):
+        """A clean-up model Wordkeep runs itself."""
+        logo, d = Logo(m.logo, m.title), models.Download.active.get(m.name)
+        facts = ([label("Best fit", "tag")] if best else []) + [self.fact("disk", models.size(m.size))]
+        if d:
+            ring = Ring(d.part)
+            d.listeners.append(ring.set)
+            return self.cell(logo, m.title, facts, ring, lambda _b: d.stop(), "Stop the download")
+        if self.busy is m:
+            return self.cell(logo, m.title, facts, Gtk.Spinner(spinning=True), None, "Starting")
+        if not m.installed or not tidy.PROGRAM.exists():
+            def got(ok, message):
+                self.draw()
+                if ok or message:
+                    self.win.say(f"{m.title} is ready" if ok else message)
+            return self.cell(logo, m.title, facts, self.sign("download"), lambda _b: (tidy.Download(m, got), self.draw()), f"{m.about}. Download")
+        if mine:
+            return self.cell(logo, m.title, facts, self.chosen(), None, f"{m.about}. In use")
+        bin = button("", lambda: self.ask_delete(bin, m, tidy.remove), icon="bin", tip=f"Delete {m.title}")
+        return self.cell(logo, m.title, facts, self.sign("ring"), lambda _b: self.busy or (self.wait(m), tidy.use(m, self.switched(m.title))), f"{m.about}. Use it", (bin,))
 
     def tidy_form(self, parent, t):
         services = [o for o in models.ONLINE if o.api]
@@ -258,7 +282,7 @@ class ModelsPage(Gtk.Box):
                 return
             p.popdown()
             self.wait("tidy")
-            models.use_tidy_online(o, k, m, self.switched(f"{o.title}, {m}"))
+            models.use_tidy_online(o, k, m, tidy.choose, self.switched(f"{o.title}, {m}"))
         p = self.win.pop(parent, box(label("Company", "sub", "small"), pick, label("Model, as the company writes it", "sub", "small", margin_top=8), model,
                                      label("Key", "sub", "small", margin_top=8), key, box(button("Try it and use it", go, "btn", "solid", hexpand=True), margin_top=12),
                                      vertical=True, gap=5, classes=("form",), width_request=340))

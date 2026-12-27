@@ -1,12 +1,22 @@
 """The promise of the clean-up: it never puts words in your mouth. No model is needed here."""
 import sys
+import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cleanup"))
 import cleanup as c  # noqa: E402
 
 NAMES = {"claudecode", "codex", "hetzner", "docker"}
+
+
+class Judging(unittest.TestCase):
+    def test_a_model_that_was_not_safe_at_it_is_not_asked(self):
+        maybe = [("win", "Nguyen", "a colleague")]
+        with mock.patch.object(c, "chat", return_value="NAME") as chat, mock.patch.object(c, "CHOICE", {"kind": "own", "judges": ["tr"]}):
+            self.assertEqual(c.where_it_fits("We can still win", maybe, time.monotonic() + 3), "We can still win")
+        chat.assert_not_called()
 
 
 class KeepsYourWords(unittest.TestCase):

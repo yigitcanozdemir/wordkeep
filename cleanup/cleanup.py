@@ -7,9 +7,11 @@ and capitals, and a word swapped for a near-sounding name from terms.txt. Every 
 goes back to the original words. If Ollama is down or slow, the original text is used.
 """
 import difflib
+import http.client
 import json
 import os
 import re
+import socket
 import sys
 import time
 import urllib.request
@@ -123,8 +125,31 @@ def ask(text, terms, timeout=8):
     return chat(messages, len(text.split()) * 3 + 60, timeout)
 
 
+class Own(http.client.HTTPConnection):
+    """The model Wordkeep runs itself. It listens on a socket in a private folder, not on the network."""
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "wordkeep/tidy.sock"))
+
+
+def chat_own(messages, most, timeout):
+    body = {"messages": messages, "temperature": 0, "max_tokens": most, "chat_template_kwargs": {"enable_thinking": False}}
+    line = Own("wordkeep", timeout=timeout)
+    try:
+        line.request("POST", "/v1/chat/completions", json.dumps(body), {"Content-Type": "application/json"})
+        r = line.getresponse()
+        if r.status != 200:
+            raise OSError(f"the clean-up model answered {r.status}")
+        return json.load(r)["choices"][0]["message"]["content"].strip()
+    finally:
+        line.close()
+
+
 def chat(messages, most, timeout):
     """The answer of the chosen model, at most so many tokens long."""
+    if CHOICE.get("kind") == "own":
+        return chat_own(messages, most, timeout)
     headers = {"Content-Type": "application/json", "User-Agent": "Wordkeep"}
     if CHOICE.get("kind") == "online":
         with open(os.path.join(HERE, "keys", os.path.basename(CHOICE["service"])), encoding="utf-8") as f:
@@ -283,7 +308,8 @@ def makes_sense(heard, name, about, said, named, until):
 
 def where_it_fits(text, maybe, until):
     """Everyday words that may be a name become it only in a sentence about it. Any doubt or failure keeps the words."""
-    if not maybe or CHOICE.get("kind") == "rules":
+    # Our own models say in which languages they were measured to be safe at this.
+    if not maybe or CHOICE.get("kind") == "rules" or LANGUAGE not in CHOICE.get("judges", [LANGUAGE]):
         return text
     parts = re.split(r"(?<=[.!?])(\s+)", text)
     for i in range(0, len(parts), 2):
@@ -322,7 +348,7 @@ def chunks(text):
 
 def main():
     if "--warm" in sys.argv:
-        if CHOICE.get("kind") in (None, "ollama"):  # only a local model has to be loaded
+        if CHOICE.get("kind") in (None, "ollama", "own"):  # only a local model has to be loaded
             ask("Hello.", load_terms()[0], timeout=120)
         return
     said = sys.stdin.read().strip()
