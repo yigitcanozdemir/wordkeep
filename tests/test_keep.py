@@ -78,6 +78,25 @@ class Kept(unittest.TestCase):
         keep.tidy_up()
         self.assertEqual((here.exists(), gone.exists()), (True, False))
 
+    def test_it_stops_before_the_next_dictation(self):
+        seen = iter(["idle", "recording", "recording", "transcribing", "recording", "recording"])
+        with mock.patch.object(keep, "state", lambda: next(seen)), mock.patch.object(keep.time, "sleep"):
+            keep.talk(time.time(), lambda: True)
+        self.assertEqual(next(seen), "recording")  # the second one was never listened to
+
+    def test_what_goes_anyway_takes_no_room(self):
+        self.write(("a", time.time(), "delivered"), ("b", time.time(), "delivered"))
+        a, b = self.sound("a.flac", 200 * 10**6, days=3), self.sound("b.flac", 200 * 10**6, days=2)
+        orphan = self.sound("c.flac", 300 * 10**6)
+        keep.tidy_up()
+        self.assertEqual([f.exists() for f in (a, b, orphan)], [True, True, False])
+
+    def test_tidying_does_not_hide_that_a_recording_failed(self):
+        keep.TROUBLE.touch()
+        with mock.patch.object(sys, "argv", ["keep.py", "--tidy"]):
+            keep.main()
+        self.assertTrue(keep.TROUBLE.exists())
+
     def test_never_another_microphone(self):
         for device, yes in (("default", True), ("sysdefault:CARD=Yeti", False)):
             (keep.SETTINGS / "config.toml").write_text(f'[history]\nenabled = true\n[audio]\ndevice = "{device}"\n')

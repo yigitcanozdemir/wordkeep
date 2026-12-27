@@ -245,6 +245,7 @@ class Window(Adw.ApplicationWindow):
         self.add_css_class("vx")
         self.popover, self.day, self.shown, self.gone, self.query = None, None, PAGE, {}, ""
         self.all, self.known, self.mics = [], store.names(), []
+        self.closed = False
         self.sounds = {f.name for f in keep.FOLDER.glob("*.flac")}
         self.packed = False  # days older than a week are read a moment later
         self.nav = {}
@@ -621,24 +622,24 @@ class Window(Adw.ApplicationWindow):
                 app = self.get_application()
                 app.hold()  # the window may close before it is really deleted
 
-                def deleted(ok):
-                    app.release()
-                    if not ok:
-                        self.say(tr("Could not delete it"))
-                store.forget(d, deleted)
+                store.forget(d, self.deleted(app))
         self.say(tr("Deleted"), undo=back, then=really)
+
+    def deleted(self, app):
+        def told(ok):
+            if not ok and self.closed:  # the window is gone, so the desktop says it
+                app.send_notification(None, Gio.Notification.new(tr("Could not delete it")))
+            elif not ok:
+                self.say(tr("Could not delete it"))
+            app.release()
+        return told
 
     def on_close(self, *_):
         app = self.get_application()
-
-        def deleted(ok):
-            if not ok:  # the window is gone, so the desktop says it
-                note = Gio.Notification.new(tr("Could not delete it"))
-                app.send_notification(None, note)
-            app.release()
+        self.closed = True
         for d in list(self.gone.values()):
             app.hold()  # the app stays until it is really deleted
-            store.forget(d, deleted)
+            store.forget(d, self.deleted(app))
         self.gone = {}
         self.tile.quiet()
         return False

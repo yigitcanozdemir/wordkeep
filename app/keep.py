@@ -61,9 +61,9 @@ def tidy_up(now=None):
             continue  # just finished or deleted
     for at, size, f in sorted(files, reverse=True):
         half = f.suffix == ".part"  # after two hours the computer was switched off in the middle
-        room -= 0 if half else size
-        gone = said is not None and f'"{f.stem}"' not in said
-        if now - at > 7200 if half else gone or room < 0 or now - at > DAYS * 86400:
+        old = now - at > (7200 if half else DAYS * 86400) or not half and said is not None and f'"{f.stem}"' not in said
+        room -= 0 if half or old else size
+        if old or not half and room < 0:
             try:
                 f.unlink(missing_ok=True)
             except OSError:
@@ -120,6 +120,18 @@ def find(start, before=(), patience=5):
     return None
 
 
+def talk(start, alive):
+    """Waits until this dictation ends. It may take a moment to begin, but once it has, the first pause is the end:
+    the next one can start right after it, and may be private."""
+    begun = False
+    while alive():
+        now = state() in ("recording", "streaming")
+        if not now and (begun or time.time() - start > .5):
+            return
+        begun = begun or now
+        time.sleep(.03)
+
+
 def record(start):
     """True when all went well, also when there is nothing to keep."""
     if not wanted():
@@ -135,9 +147,7 @@ def record(start):
         sound = subprocess.Popen(["timeout", "3700", "parecord", "--latency-msec=30", "--channels=1", "--rate=16000", "--format=s16le", "--file-format=flac", str(part)],
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            while sound.poll() is None and (state() in ("recording", "streaming") or time.time() - start < .5):
-                time.sleep(.05)
-            time.sleep(.1)
+            talk(start, lambda: sound.poll() is None)
         finally:
             good = sound.poll() is None  # it only ends when we say so
             if good:
@@ -153,9 +163,13 @@ def record(start):
 
 
 def main():
+    if "--tidy" in sys.argv:
+        if not tidy_up():
+            TROUBLE.touch()
+        return
     good = False
     try:
-        good = "--tidy" in sys.argv or record(time.time())
+        good = record(time.time())
     finally:
         good = tidy_up() and good
         TROUBLE.unlink(missing_ok=True) if good else TROUBLE.touch()
