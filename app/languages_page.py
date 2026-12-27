@@ -87,9 +87,9 @@ class Languages(Gtk.Box):
         self.draw()
 
     def lighter(self, others):
-        """With what is on the computer already, or a smaller download."""
+        """What is on the computer already, or a smaller download. Only chosen here: what is still downloaded is shown first."""
         self.chosen |= others
-        self.apply()
+        self.draw()
 
     def swap(self):
         if store.swap():
