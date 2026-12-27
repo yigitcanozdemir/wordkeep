@@ -1,6 +1,7 @@
 <p align="center"><img src="assets/banner.svg" alt="Wordkeep. Dictation that keeps your words." width="100%"></p>
 
 <p align="center">
+  Dictation for Linux that anyone can use.<br>
   Press a shortcut, talk, and your words land where your cursor is.<br>
   Free, open source, and it runs on your own computer.
 </p>
@@ -14,6 +15,7 @@
 </p>
 
 <p align="center">
+  <a href="#why-wordkeep">Why</a> &nbsp;·&nbsp;
   <a href="#try-it">Try it</a> &nbsp;·&nbsp;
   <a href="#how-it-keeps-your-words">How it works</a> &nbsp;·&nbsp;
   <a href="#what-comes-next">What comes next</a> &nbsp;·&nbsp;
@@ -28,14 +30,17 @@
 > [!NOTE]
 > Wordkeep is young. It runs every day on Ubuntu 26.04 with GNOME 50, and there is no installer yet.
 
-## What it does
+## Why Wordkeep
 
-- **Types for you in any app.** Press the shortcut once to start and once to stop. The text is pasted where your cursor is.
-- **Leaves your sentences alone.** It drops "um" and stutters, and fixes names. It never rewords you.
-- **Learns the names you use.** Select a wrong word, type the right one, and it knows it from then on.
-- **Remembers what you said.** Search, copy or delete any dictation. You choose how long they are kept.
-- **Suggests a model for your computer.** Pick another one, or use an online service with your own key.
-- **Shows that it is listening.** A small bar with your voice and a timer, over any app.
+Good speech models are free now, but using them on Linux often means a terminal and a settings file. Wordkeep puts them in an app you can understand at first look.
+
+- **Easy from the first minute.** One shortcut to start and stop. Your microphone, shortcut, models and names are all in one window, with no settings file to edit.
+- **Your sentences stay yours.** It drops "um" and stutters and fixes names. It never rewords you, and [code checks that](#how-it-keeps-your-words), not a promise in a prompt.
+- **It learns your names and your accent.** When it hears a name wrong, select the word and type the right one. It knows it from then on.
+- **You can see what it does.** A small bar shows that it is listening. The Models page shows what runs on your graphics card and how much memory it takes.
+- **It picks a model for your computer.** Change it with one click, or use an online service with your own key if your computer is slow.
+- **Nothing you say is lost.** Search, copy or delete any dictation. You choose how long they are kept.
+- **Light.** A native Linux app that rests while you are not talking.
 
 <table>
   <tr>
@@ -124,7 +129,19 @@ Then switch on "Tidy what I say" in Settings.
 
 ## What comes next
 
-Updates with one click, listening to a dictation again, and a first start that learns your names by hearing you say them. Then a package for Ubuntu, and other systems after it. The whole list is in the [roadmap](docs/roadmap.md).
+Updates with one click, listening to a dictation again, and a first start that learns your names by hearing you say them. Then a package for Ubuntu. The whole list is in the [roadmap](docs/roadmap.md).
+
+### Where it runs
+
+The aim is the same simple app on every desktop.
+
+| System | |
+|---|---|
+| Ubuntu 26.04 with GNOME 50 | Works today |
+| Debian and other GNOME 50 systems | Next, with the first packages |
+| Fedora and Arch | After that |
+| KDE and Hyprland | Planned. The bar has to be built for each |
+| macOS | Later |
 
 ## Contribute
 
