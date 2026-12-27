@@ -6,6 +6,10 @@
 
 It has no name yet, it never speaks, and it stays out of the way while people work.
 
+## Who it is for
+
+People who want to talk instead of type, and who have never opened a terminal. When a choice is between more options and less to understand, less wins. What makes Wordkeep different, in this order: it is easy, it never rewords you, it learns your names, and it stays on your computer. Say what Wordkeep does, and leave other apps out of it.
+
 ## Colour
 
 The page is white or black. Colour is a signal, and there is only one block of it at a time.
