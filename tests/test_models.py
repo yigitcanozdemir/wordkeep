@@ -105,6 +105,14 @@ class Leftovers(unittest.TestCase):
             self.assertEqual(opener.return_value.open.call_count, asked)
 
 
+class OllamaRests(unittest.TestCase):
+    def test_only_an_ollama_that_is_not_there_counts_as_done(self):
+        for trouble, good in ((m.urllib.error.URLError(ConnectionRefusedError()), True), (TimeoutError(), False), (m.urllib.error.URLError("busy"), False)):
+            with mock.patch.object(m.urllib.request, "build_opener") as opener:
+                opener.return_value.open.side_effect = trouble
+                self.assertEqual(m.ollama_rests("x"), good)
+
+
 class MemoryUse(unittest.TestCase):
     def test_what_other_programs_run_is_not_counted_as_the_clean_up(self):
         apps = "3000, /data/wordkeep-models/llama-b1/llama-server\n14000, /usr/local/lib/ollama/llama-server\n4000, /usr/lib/voxtype/voxtype-vulkan\n"

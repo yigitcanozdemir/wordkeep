@@ -651,8 +651,8 @@ def ollama_rests(name):
         with local.open(OLLAMA + "/api/ps", timeout=5) as r:
             if name not in [m["name"] for m in json.load(r)["models"]]:
                 return True
-    except (OSError, ValueError, KeyError):
-        return True  # it is not running, so it holds nothing
+    except (OSError, ValueError, KeyError) as e:
+        return isinstance(getattr(e, "reason", e), ConnectionRefusedError)  # it is not running, so it holds nothing
     try:
         local.open(urllib.request.Request(OLLAMA + "/api/generate", json.dumps({"model": name, "keep_alive": "10m", "options": {"num_ctx": 4096}}).encode(), {"Content-Type": "application/json"}), timeout=20).close()
         return True

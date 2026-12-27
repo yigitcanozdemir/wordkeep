@@ -181,8 +181,13 @@ class Resting(Base):
 
     def test_off_takes_it_away_again(self):
         store.set_languages(["en"], "en")
-        self.assertEqual(self.switch(False, 'engine = "cohere"\n[cohere]\non_demand_loading = true\n[whisper]\nmodel = "small"\n'), (True, [("cohere.on_demand_loading", None)]))
+        store.set_pref("rested", {})
+        theirs = '[gguf]\non_demand_loading = false\n[whisper]\non_demand_loading = true\n'
+        self.switch(True, f'engine = "gguf"\n{theirs}')
+        self.switch(True, f'engine = "cohere"\n{theirs}')
+        self.assertEqual(self.switch(False, f'engine = "cohere"\n{theirs}'), (True, [("gguf.on_demand_loading", "false"), ("cohere.on_demand_loading", None)]))  # Whisper was never ours
         self.assertFalse(store.rests())
+        self.assertEqual(store.prefs()["rested"], {})
 
     def test_a_clean_up_model_that_does_not_start_with_it_brings_the_old_way_back(self):
         store.set_languages(["en"], "en")

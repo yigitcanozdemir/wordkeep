@@ -137,6 +137,16 @@ def rest(engine):
     return f"{engine}.on_demand_loading", "true"
 
 
+def note_rests(changes, c):
+    """Remembers what an engine had before, so switching this off brings back what the person had chosen themselves."""
+    had = dict(store.prefs().get("rested") or {})
+    for key, _value in changes:
+        engine, _, name = key.partition(".")
+        if name == "on_demand_loading":
+            had.setdefault(engine, c.get(engine, {}).get(name))
+    store.set_pref("rested", had)
+
+
 def second_rests(m, first, c):
     """The same for the second language. first: the engine of the first one. An engine without a model refuses the setting, so it gets one. Theirs stays."""
     return [*([] if m.engine == first or c.get(m.engine, {}).get("model") else [(f"{m.engine}.model", m.name)]), rest(m.engine)]
@@ -150,14 +160,15 @@ def free_memory(on, done):
         changes = [] if models.current(c)[0] == "online" else [rest(engine)]
         if second and (m := model(second, c)):
             changes += second_rests(m, engine, c)
-        changes = changes if on else [(f"{e}.on_demand_loading", None) for e in dict.fromkeys(m.engine for m in models.LOCAL) if "on_demand_loading" in c.get(e, {})]
+        changes = changes if on else [(f"{e}.on_demand_loading", None if had is None else str(had).lower()) for e, had in (store.prefs().get("rested") or {}).items()]
         ok, why = models._applied(changes, False) if changes else (True, "")
         if not ok:
             return ok, why
         now = models.tidy()
-        own, was, why = tidy.model(now.get("model")) if now["kind"] == "own" else None, store.rests(), ""
+        own, was, noted, why = tidy.model(now.get("model")) if now["kind"] == "own" else None, store.rests(), store.prefs().get("rested") or {}, ""
         try:
             store.set_pref("free_memory", on)
+            note_rests(changes, c) if on else store.set_pref("rested", {})
             if not own or tidy.start(own):
                 if now["kind"] != "ollama" or not on or models.ollama_rests(now["model"]):
                     return True, ""
@@ -165,7 +176,7 @@ def free_memory(on, done):
         except OSError as e:
             why = str(e)[:140]
         back = True
-        for step in (lambda: store.set_pref("free_memory", was) or True, lambda: models.put_back(before), lambda: not own or tidy.start(own)):
+        for step in (lambda: store.set_pref("free_memory", was) or True, lambda: store.set_pref("rested", noted) or True, lambda: models.put_back(before), lambda: not own or tidy.start(own)):
             try:  # each one, also when another fails
                 back = step() and back
             except OSError:
@@ -212,8 +223,11 @@ def choose(first, second, chosen, done):
 
     def work():
         before = store.CONFIG.read_text(encoding="utf-8")
+        c = store.config()
         ok, message = models._apply(changes, False)
         if ok:
+            if store.rests():
+                note_rests(changes, c)
             now = store.language()
             if not store.set_languages([first] + ([second] if second else []), now if now in (first, second) else first):
                 models.put_back(before)
