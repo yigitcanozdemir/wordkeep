@@ -14,9 +14,9 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import store  # noqa: E402
 import models  # noqa: E402
-from draw import DayStrip, Icon, Mark, Voice  # noqa: E402
+from draw import DayStrip, Icon, Logo, Mark, Tabs, Voice  # noqa: E402
 from models_page import ModelsPage  # noqa: E402
-from parts import box, button, empty, esc, label  # noqa: E402
+from parts import box, button, empty, esc, info, label  # noqa: E402
 
 PAGE = 60
 
@@ -35,10 +35,6 @@ def count(n, one, many=None):
 def spoken(seconds):
     m, s = divmod(round(seconds), 60)
     return f"{m} min {s} s" if m and s else f"{m} min" if m else f"{s} s"
-
-
-def listed(items):
-    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
 class Tile(Gtk.Box):
@@ -97,7 +93,7 @@ class Tile(Gtk.Box):
             self.buttons.append(button("Copy", lambda: self.win.copy(self.last.text), icon="copy"))
         else:
             self.top.set_text("Ready")
-            self.words.set_text("Click into any text field, press the keys, and talk.")
+            self.words.set_text("Click where you want text, press the keys, talk.")
         self.buttons.append(box(hexpand=True))
         self.buttons.append(box(keys, label("in any app", "small"), gap=10, valign=Gtk.Align.CENTER))
 
@@ -238,7 +234,11 @@ class Window(Adw.ApplicationWindow):
         self.tile = Tile(self)
         self.stack.add_named(self.history_page(), "history")
         self.stack.add_named(self.names_page(), "names")
-        self.settings_scroll = self.scroll(box())
+        self.settings_tabs = Tabs((("Talking", "Talking", "mic"), ("Writing", "Writing", "teach"), ("Keeping", "History", "history"), ("App", "App", "look")),
+                                  lambda _key: self.fill_settings())
+        self.settings_tabs.set_margin_top(18)
+        self.settings_body = box(vertical=True, margin_top=14)
+        self.settings_scroll = self.scroll(box(label("Settings", "h1"), self.settings_tabs, self.settings_body, vertical=True))
         self.stack.add_named(self.settings_scroll, "settings")
         self.models_page = ModelsPage(self)
         self.stack.add_named(self.scroll(self.models_page), "models")
@@ -287,18 +287,20 @@ class Window(Adw.ApplicationWindow):
         self.days_title = label("Days", "sub", "small", "strong", margin_start=12, margin_top=22, margin_bottom=6)
         side.append(self.days_title)
         side.append(days)
-        self.model_name, self.model_where = label("", "strong", ellipsize=Pango.EllipsizeMode.END), label("", "sub", "small", ellipsize=Pango.EllipsizeMode.END)
-        foot = Gtk.Button(child=box(self.model_name, self.model_where, vertical=True, gap=1), tooltip_text="Change the model")
-        foot.add_css_class("day")
-        foot.connect("clicked", lambda *_: self.go("models"))
-        side.append(foot)
+        self.foot = Gtk.Button()
+        self.foot.add_css_class("day")
+        self.foot.connect("clicked", lambda *_: self.go("models"))
+        side.append(self.foot)
         return side
 
     def show_model(self):
         kind, m = models.current()
-        self.model_name.set_text(m if kind == "other" else m.title)
-        place = models.where()
-        self.model_where.set_text("Online" if kind == "online" else f"On your {place}" if place else "On this computer")
+        title = m if kind == "other" else m.title
+        online, place = kind == "online", models.where()
+        logo = Icon("server", 22) if getattr(m, "id", "") == "custom" else Logo(getattr(m, "logo", None) or getattr(m, "id", ""), title, 22)
+        end = [Icon("globe", 18), label("Online", "small")] if online else [Icon("chip", 18)]
+        self.foot.set_child(box(logo, label(title, "strong", hexpand=True, ellipsize=Pango.EllipsizeMode.END), box(*end, gap=5, classes=("sub",)), gap=11))
+        self.foot.set_tooltip_text(f"{title}, " + ("online" if online else f"on your {place}" if place else "on this computer"))
 
     def scroll(self, child):
         child.set_margin_top(18)
@@ -374,8 +376,7 @@ class Window(Adw.ApplicationWindow):
     def history_page(self):
         self.date = label("", "sub", "strong")
         self.title = label("", "h1", wrap=True)
-        self.lead = label("", "lead", wrap=True)
-        self.lead.connect("activate-link", lambda _l, uri: (self.go("names"), self.find_name(uri.removeprefix("name:"))) and True)
+        self.lead = box(gap=22)
         self.search = Gtk.Entry(placeholder_text="Find something you said", primary_icon_name="system-search-symbolic")
         self.search.add_css_class("field")
         self.search.connect("changed", self.on_search)
@@ -471,7 +472,7 @@ class Window(Adw.ApplicationWindow):
             words = sum(d.words for d in here)
             when = "today" if day == dt.date.today() else "yesterday" if day_name(day) == "Yesterday" else ""
             self.title.set_text(f"{count(words, 'word')} {when}".strip() if here else "Nothing said yet")
-            self.lead.set_markup(self.summary(here))
+            self.summary(here)
             self.tile.set_visible(not self.day)
             self.search.set_visible(bool(self.all))
         pool = here if self.day else self.all
@@ -491,12 +492,16 @@ class Window(Adw.ApplicationWindow):
         self.mark_nav()
 
     def summary(self, here):
+        """How many, the longest, and the names it misheard and fixed."""
+        empty(self.lead)
+        self.lead.set_visible(bool(here))
         if not here:
-            return "Click into any text field, press the keys below, and talk."
-        text = count(len(here), "dictation")
-        longest = max(d.seconds for d in here)
-        if len(here) > 1:
-            text += f", the longest {spoken(longest)}"
+            return
+
+        def sign(icon, text, tip):
+            self.lead.append(box(Icon(icon, 19), label(text, "strong"), gap=8, tooltip_text=tip))
+        sign("mic", f"{len(here):,}", count(len(here), "dictation"))
+        sign("clock", spoken(max(d.seconds for d in here)), "The longest one")
         fixed = []
         for d in here:
             words = d.text.split()
@@ -505,8 +510,10 @@ class Window(Adw.ApplicationWindow):
                 if hit and hit[2] not in fixed:
                     fixed.append(hit[2])
         if fixed:
-            text += ". It misheard " + listed([f'<a href="name:{esc(n)}">{esc(n)}</a>' for n in fixed[:4]]) + " and fixed " + ("it" if len(fixed) == 1 else "them")
-        return text + "."
+            names = label("", "strong", ellipsize=Pango.EllipsizeMode.END)
+            names.set_markup(", ".join(f'<a href="name:{esc(n)}">{esc(n)}</a>' for n in fixed[:3]) + (f" +{len(fixed) - 3}" if len(fixed) > 3 else ""))
+            names.connect("activate-link", lambda _l, uri: (self.go("names"), self.find_name(uri.removeprefix("name:"))) and True)
+            self.lead.append(box(Icon("teach", 19), names, gap=8, tooltip_text="Misheard, and fixed for you"))
 
     def delete(self, entry):
         d = entry.d
@@ -582,7 +589,6 @@ class Window(Adw.ApplicationWindow):
 
     def names_page(self):
         self.names_title = label("", "h1", wrap=True)
-        lead = label("Anything that sounds close to one of these is written this way. To teach another, select the wrong word in History.", "lead", wrap=True)
         self.new_name, self.new_heard = self.field("", "A name", "Name"), self.field("", "Heard as, if you know", "Heard as")
         add = button("Add", self.add_name, "btn", "solid")
         add.set_size_request(-1, 48)
@@ -590,11 +596,10 @@ class Window(Adw.ApplicationWindow):
             f.connect("activate", lambda *_: self.add_name())
         self.taught, self.plain = (Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, min_children_per_line=1,
                                                max_children_per_line=3, column_spacing=8, row_spacing=2) for _ in range(2))
-        self.taught_title, self.plain_title = label("With the ways it mishears them", "h2", margin_top=34, margin_bottom=8), \
-            label("By name only", "h2", margin_top=30, margin_bottom=8)
-        page = box(self.names_title, lead, box(self.new_name, self.new_heard, add, gap=10, margin_top=26),
+        self.taught_title, self.plain_title = label("Often misheard", "h2", margin_top=34, margin_bottom=8), \
+            label("Just names", "h2", margin_top=30, margin_bottom=8)
+        page = box(box(self.names_title, info("Anything that sounds close to one of these is written this way. To teach another, select the wrong word in History."), gap=8), box(self.new_name, self.new_heard, add, gap=10, margin_top=26),
                    self.taught_title, self.taught, self.plain_title, self.plain, vertical=True)
-        lead.set_margin_top(12)
         self.fill_names()
         return self.scroll(page)
 
@@ -670,24 +675,23 @@ class Window(Adw.ApplicationWindow):
 
     def fill_settings(self):
         c = store.config()
-        page = self.settings_scroll.get_child().get_child().get_child()
+        page = self.settings_body
         empty(page)
-        page.set_orientation(Gtk.Orientation.VERTICAL)
-        page.append(label("Settings", "h1"))
+        shown = [False]
 
-        def head(text):
-            page.append(label(text, "h2", margin_top=36, margin_bottom=4))
-            self._first = True
+        def head(tab):
+            shown[0], self._first = tab == self.settings_tabs.key, True
 
-        def row(title, about, control):
-            texts = box(label(title, "strong", wrap=True), vertical=True, gap=2, hexpand=True, valign=Gtk.Align.CENTER, margin_top=11, margin_bottom=11)
+        def row(icon, title, about, control):
+            if not shown[0]:
+                return
+            name = box(Icon(icon, 22), label(title, "strong", ellipsize=Pango.EllipsizeMode.END), gap=14, hexpand=True)
             if about:
-                texts.append(label(about, "sub", "small", wrap=True))
+                name.append(info(about))
             control.set_valign(Gtk.Align.CENTER)
-            r = box(texts, control, gap=24, classes=("setrow", "first") if self._first else ("setrow",))
             control.update_property([Gtk.AccessibleProperty.LABEL], [title])
+            page.append(box(name, control, gap=20, classes=("setrow", "first") if self._first else ("setrow",)))
             self._first = False
-            page.append(r)
 
         def switch(on, act):
             s = Gtk.Switch(active=on)
@@ -710,28 +714,28 @@ class Window(Adw.ApplicationWindow):
         head("Talking")
         keys = Gtk.Button(child=self.keycaps(), tooltip_text="Change the keys")
         keys.connect("clicked", lambda b: self.change_keys(b))
-        row("Shortcut", "Once to start, once to stop and paste", keys)
+        row("keyboard", "Shortcut", "Once to start, once to stop and paste", keys)
         mics = store.microphones()
-        row("Microphone", None, choose(mics, store.microphone(), lambda v: (store.set_microphone(v), told(True, ""))))
+        row("mic", "Microphone", None, choose(mics, store.microphone(), lambda v: (store.set_microphone(v), told(True, ""))))
         limit = c.get("audio", {}).get("max_duration_secs", 60)
-        row("Longest dictation", "It stops by itself after this",
+        row("clock", "Longest dictation", "It stops by itself after this",
             choose([(300, "5 minutes"), (900, "15 minutes"), (1800, "30 minutes"), (3600, "1 hour")], limit, put("audio.max_duration_secs")))
-        row("Show the bar while I talk", "At the bottom of the screen, over any app", switch(store.overlay_on(), store.set_overlay))
+        row("bar", "Show the bar while I talk", "At the bottom of the screen, over any app", switch(store.overlay_on(), store.set_overlay))
 
         head("Writing")
         tidy = bool(c.get("output", {}).get("post_process", {}).get("command"))
-        row("Tidy what I say", "Drops “um” and stutters, fixes names. Never rewords you", switch(
+        row("broom", "Tidy what I say", "Drops “um” and stutters, fixes names. Never rewords you", switch(
             tidy, lambda on: store.setting("output.post_process.command", store.CLEANUP if on else None, told)))
-        row("Give my clipboard back", "What you had copied returns after the paste", switch(
+        row("clipboard", "Give my clipboard back", "What you had copied returns after the paste", switch(
             c.get("output", {}).get("restore_clipboard", False), put("output.restore_clipboard")))
 
         head("Keeping")
         h = c.get("history", {})
-        row("Keep dictations for", "Only on this computer", choose(
+        row("calendar", "Keep dictations for", "Only on this computer", choose(
             [(7, "7 days"), (30, "30 days"), (90, "90 days"), (0, "Ever")], h.get("retention_days", 30), put("history.retention_days")))
-        row("Save new dictations", "Turn off before saying something private", switch(h.get("enabled", False), put("history.enabled")))
+        row("keep", "Save new dictations", "Turn off before saying something private", switch(h.get("enabled", False), put("history.enabled")))
         clear = button("Delete all", lambda: self.clear_all(clear), "btn", "bad")
-        row("Everything saved so far", count(len(self.all), "dictation"), clear)
+        row("bin", "Everything saved so far", count(len(self.all), "dictation"), clear)
 
         head("App")
         looks = box(gap=6)
@@ -742,9 +746,9 @@ class Window(Adw.ApplicationWindow):
                 b.add_css_class("here")
             b.connect("clicked", lambda b, n=name: self.pick_look(b, n))
             looks.append(b)
-        row("Look", None, looks)
+        row("look", "Look", None, looks)
         auto = switch(False, lambda on: None)
-        row("Start when I log in", None, auto)
+        row("power", "Start when I log in", None, auto)
 
         def ready(ok, out):
             auto.set_active(out == "enabled")
@@ -756,7 +760,7 @@ class Window(Adw.ApplicationWindow):
             check.set_sensitive(False)
             store.run([store.VOXTYPE, "check-update"], lambda ok, out: (check.set_sensitive(True), self.say(
                 "You have the newest version" if "latest version" in out else "A newer version is out" if ok else "Could not check now")))
-        row("Engine updates", "Voxtype turns your voice into text", check)
+        row("refresh", "Engine updates", "Voxtype turns your voice into text", check)
 
     def pick_look(self, b, name):
         store.set_pref("look", name)

@@ -20,7 +20,7 @@
 | `app/store.py` | Reads and changes everything on disk. With `models.py`, the only place where the app talks to Voxtype |
 | `app/models.py` | Models and online services: what there is, what fits this computer, switching safely |
 | `app/models_page.py`, `app/parts.py` | The Models page, and the small builders every page uses |
-| `app/draw.py` | Icons, the live voice line, the strip of a day |
+| `app/draw.py`, `app/logos.py` | Icons, company logos, the graphics card, tabs, the live voice line, the strip of a day |
 | `overlay/` | The bar over other apps. A GNOME Shell extension, because GNOME gives ordinary windows no way to stay on top without being managed like a window |
 | `cleanup/cleanup.py` | Voxtype runs it on every dictation: text in, text out |
 | `scripts/` | `check.sh` runs every check, `shots.sh` takes pictures in a hidden desktop, `engine.py` tests a Voxtype version, `logo.py` draws the logo files |

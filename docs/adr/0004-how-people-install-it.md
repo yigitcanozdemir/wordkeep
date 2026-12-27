@@ -1,13 +1,13 @@
 # ADR-0004: How people install it
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-27
 
 ## The question
 
 Wordkeep is an app, an engine that runs in the background, a desktop shortcut, a GNOME extension and a font. How does somebody who is not technical install all that, and keep it up to date?
 
-## What we propose
+## What we decided
 
 1. **A `.deb` from our own package source**, for Ubuntu and Debian. Open the file, click Install. It adds the source, so updates arrive with the system's own.
 2. **One command** for people who like the terminal. It finds the system and installs the same package.

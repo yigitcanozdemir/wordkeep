@@ -118,4 +118,4 @@ Wordkeep is a separate project and is not made or endorsed by the people behind 
 
 ## Licence
 
-[MIT](LICENSE). Voxtype and Mona Sans keep their own licences, in [licenses/](licenses/).
+[MIT](LICENSE). Voxtype, Mona Sans and the [Lobe Icons](https://github.com/lobehub/lobe-icons) set keep their own licences, in [licenses/](licenses/). Company logos belong to their owners and only show whose model is used.

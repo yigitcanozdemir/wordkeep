@@ -46,3 +46,13 @@ def esc(text):
 def empty(container):
     while child := container.get_first_child():
         container.remove(child)
+
+
+def info(text):
+    """An explanation for whoever wants it, behind a small sign."""
+    words = label(text, wrap=True, max_width_chars=34)
+    b = Gtk.MenuButton(child=Icon("info", 19), tooltip_text=text, valign=Gtk.Align.CENTER, has_frame=False,
+                       popover=Gtk.Popover(child=box(words, classes=("form",)), has_arrow=False))
+    b.add_css_class("info")
+    b.update_property([Gtk.AccessibleProperty.LABEL], [text])
+    return b
