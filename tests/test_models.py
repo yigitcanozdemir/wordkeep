@@ -11,7 +11,6 @@ if "scratch-home" not in os.environ.get("HOME", ""):
     os.environ["HOME"] = _home.name
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import models as m  # noqa: E402
-from draw import card_name  # noqa: E402
 
 GB = 2**30
 
@@ -38,7 +37,7 @@ class CardName(unittest.TestCase):
                            ("RTX PRO 6000 Blackwell Workstation Edition", ("RTX PRO", "6000", "Blackwell")), ("RTX 2000 Ada Generation", ("RTX", "2000", "Ada")),
                            ("Tesla V100-SXM2-32GB", ("Tesla", "V100", "")), ("Quadro RTX 5000 with Max-Q Design", ("Quadro", "5000", "Max-Q")),
                            ("GTX 1660 SUPER", ("GTX", "1660", "SUPER")), ("TITAN RTX", ("", "TITAN", "RTX")), ("AMD graphics", ("", "AMD", "graphics"))):
-            self.assertEqual(card_name(gpu), lines)
+            self.assertEqual(m.card_name(gpu), lines)
 
 
 class InUse(unittest.TestCase):

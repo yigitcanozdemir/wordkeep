@@ -114,6 +114,23 @@ def computer():
     return {"gpu": gpu, "vram": vram, "ram": ram, "cores": os.cpu_count() or 1}
 
 
+def card_name(gpu):
+    """The name in three lines that fit between the fans: ('RTX', '4090', 'Laptop'). Whole words, the number large."""
+    extra = {"gpu", "graphics", "generation", "edition", "workstation", "server", "with", "design", "nvidia", "geforce", "amd", "intel", "(tm)", "(r)"}
+    words = [w for w in gpu.split() if w.lower() not in extra] or gpu.split()
+    at = next((i for i, w in enumerate(words) if any(c.isdigit() for c in w)), 0)
+
+    def fit(some, most=9):
+        line = ""
+        for w in some:
+            if len(f"{line} {w}".strip()) > most:
+                break
+            line = f"{line} {w}".strip()
+        return line
+    number = words[at] if len(words[at]) <= 8 else words[at].split("-")[0][:8]
+    return fit(words[:at]), number, fit(words[at + 1:])
+
+
 def memory(pc):
     """The graphics memory now: {'speech', 'tidy', 'used', 'total'} in bytes, or None when it cannot be read."""
     if not pc["vram"]:
