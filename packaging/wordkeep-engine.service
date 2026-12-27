@@ -11,6 +11,7 @@ ConditionPathExists=!%h/.config/systemd/user/voxtype.service
 [Service]
 ExecStart=/usr/lib/wordkeep/engine/voxtype -q daemon
 ExecStartPost=-/bin/sh -c '/usr/lib/wordkeep/cleanup/cleanup.py --warm &'
+ExecStartPost=-/usr/bin/python3 /usr/lib/wordkeep/app/keep.py --tidy
 Restart=on-failure
 RestartSec=3
 RuntimeDirectory=voxtype

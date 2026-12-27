@@ -30,6 +30,7 @@ driver_order = ["ydotool", "clipboard"]
 modifier_release_timeout_ms = 5000  # Ctrl may still be down from the shortcut
 fallback_to_clipboard = true
 keep_undelivered_text = true
+pre_recording_command = {keeper}  # a copy of the sound, for a week
 restore_clipboard = true
 
 [output.notification]
@@ -79,7 +80,7 @@ def write_settings(engine, model, code="en"):
         if not store.set_languages([code], code):  # also for English: an earlier try may have left another one
             return False
         _made.append(CONFIG.format(
-            engine=engine, model=model, code=code, detector=json.dumps(str(models.DETECTOR), ensure_ascii=False), language="" if engine == "parakeet" else f'language = "{code}"\n',
+            engine=engine, model=model, code=code, keeper=json.dumps(models.KEEPER, ensure_ascii=False), detector=json.dumps(str(models.DETECTOR), ensure_ascii=False), language="" if engine == "parakeet" else f'language = "{code}"\n',
             cleanup=store.CLEANUP if code == "en" else f"{store.CLEANUP} --language {code}"))
         store.write(store.CONFIG, _made[-1])
     return True

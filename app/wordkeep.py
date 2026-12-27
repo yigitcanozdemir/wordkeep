@@ -12,6 +12,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import keep  # noqa: E402
 import store  # noqa: E402
 import models  # noqa: E402
 import learn  # noqa: E402
@@ -20,6 +21,7 @@ from draw import DayStrip, Icon, Logo, Mark, Tabs, Voice  # noqa: E402
 import languages  # noqa: E402
 from languages_page import Languages  # noqa: E402
 from models_page import ModelsPage  # noqa: E402
+from again import Again  # noqa: E402
 from mic_test import MicTest  # noqa: E402
 from read_page import ReadPage  # noqa: E402
 from welcome_page import WelcomePage  # noqa: E402
@@ -199,6 +201,9 @@ class Entry(Gtk.Box):
         self.append(body)
         tools = box(classes=("tools",), valign=Gtk.Align.START)
         self.teach_button = button("", self.teach, icon="teach", tip=tr("Teach a name"))
+        if store.recording(d):
+            self.again = button("", lambda: win.pop(self.again, Again(win, d)), icon="play", tip=tr("Listen, or write it again"))
+            tools.append(self.again)
         if d.text:
             tools.append(self.teach_button)
             tools.append(button("", lambda: win.copy(d.text), icon="copy", tip=tr("Copy")))
@@ -275,7 +280,7 @@ class Window(Adw.ApplicationWindow):
         keys.connect("key-pressed", self.on_key)
         self.add_controller(keys)
         self.show_model()
-        self.watches = [store.watch(store.CONFIG, self.show_model), store.watch(store.RUN / "accel.json", self.show_model), store.watch(store.HISTORY, self.reload_soon), store.watch(store.TERMS, self.names_changed), store.watch(store.PREFS, self.prefs_seen)]
+        self.watches = [store.watch(store.CONFIG, self.show_model), store.watch(store.RUN / "accel.json", self.show_model), store.watch(store.HISTORY, self.reload_soon), store.watch(keep.FOLDER, self.reload_soon), store.watch(store.TERMS, self.names_changed), store.watch(store.PREFS, self.prefs_seen)]
         self.spoken = store.language()
         self._soon = 0
         self.connect("close-request", self.on_close)
@@ -289,7 +294,8 @@ class Window(Adw.ApplicationWindow):
         if start.needed():
             self.welcome(True)
         else:
-            models.notice_silence(lambda ok, why: None if ok else self.say(why))
+            models.background(lambda: (keep.tidy_up(), (True, ""))[1], lambda *_: None)
+            models.catch_up(lambda ok, why: None if ok else self.say(why))
 
     SETTINGS = (("Talking", "Talking", "mic"), ("Languages", "Languages", "globe"), ("Writing", "Writing||a tab of the settings", "teach"), ("Keeping", "History", "history"), ("App", "App", "look"))
     PAGES = (("history", "History", "history"), ("names", "Names", "names"), ("models", "Models", "models"), ("settings", "Settings", "settings"))
@@ -604,20 +610,20 @@ class Window(Adw.ApplicationWindow):
 
         def really():
             if self.gone.pop(d.id, None):
-                store.run([store.VOXTYPE, "history", "delete", d.id], lambda ok, out: None if ok else self.say(tr("Could not delete it")))
+                store.forget(d, lambda ok: None if ok else self.say(tr("Could not delete it")))
         self.say(tr("Deleted"), undo=back, then=really)
 
     def on_close(self, *_):
         app = self.get_application()
 
-        def deleted(ok, _out):
+        def deleted(ok):
             if not ok:  # the window is gone, so the desktop says it
                 note = Gio.Notification.new(tr("Could not delete it"))
                 app.send_notification(None, note)
             app.release()
-        for i in list(self.gone):
+        for d in list(self.gone.values()):
             app.hold()  # the app stays until it is really deleted
-            store.run([store.VOXTYPE, "history", "delete", i], deleted)
+            store.forget(d, deleted)
         self.gone = {}
         self.tile.quiet()
         return False
@@ -862,6 +868,8 @@ class Window(Adw.ApplicationWindow):
         row("calendar", "Keep dictations for", "Only on this computer", choose(
             [(7, "7 days"), (30, "30 days"), (90, "90 days"), (0, "Ever")], h.get("retention_days", 30), put("history.retention_days")))
         row("keep", "Save new dictations", "Turn off before saying something private", switch(h.get("enabled", False), save_new))
+        row("mic", "Keep the recordings", "For 7 days, to listen or write again. Off deletes them", switch(
+            models.keeps_recordings(c), lambda on: changing(lambda done: models.keep_recordings(on, done))))
         clear = button(tr("Delete all"), lambda: self.clear_all(clear), "btn", "bad")
         row("bin", "Everything saved so far", count(len(self.all), "dictation"), clear)
 

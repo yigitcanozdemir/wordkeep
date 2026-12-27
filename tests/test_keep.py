@@ -1,0 +1,117 @@
+"""The kept recordings: only of dictations that are in the history, for a week, and gone when somebody says so."""
+import datetime as dt
+import json
+import os
+import struct
+import sys
+import tempfile
+import time
+import unittest
+import wave
+from pathlib import Path
+from unittest import mock
+
+_home = tempfile.TemporaryDirectory()
+os.environ["HOME"] = _home.name
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import keep  # noqa: E402
+import models  # noqa: E402
+import sounds  # noqa: E402
+import store  # noqa: E402
+
+
+def now(work, done):
+    done(*work())
+
+
+class Kept(unittest.TestCase):
+    def setUp(self):
+        for folder in (keep.FOLDER, keep.HISTORY, keep.SETTINGS):
+            folder.mkdir(parents=True, exist_ok=True)
+            for f in folder.iterdir():
+                f.unlink()
+
+    def write(self, *entries):
+        with open(keep.HISTORY / "2026-01-02.jsonl", "w") as f:
+            for id, start, outcome in entries:
+                at = dt.datetime.fromtimestamp(start).astimezone().isoformat(timespec="microseconds")
+                f.write(json.dumps({"id": id, "ts_start": at.replace("+", "123+"), "outcome": outcome}) + "\n")
+
+    def sound(self, name, size=1, days=0):
+        f = keep.FOLDER / name
+        with open(f, "wb") as out:
+            out.truncate(size)
+        os.utime(f, (time.time() - days * 86400,) * 2)
+        return f
+
+    def test_it_belongs_to_the_dictation_that_just_began(self):
+        t = time.time()
+        self.write(("before", t - 60, "delivered"), ("this", t - .1, "delivered"), ("next", t + 1, "delivered"))
+        self.assertEqual(keep.entry(t)["id"], "this")
+        self.assertIsNone(keep.entry(t - 30))
+
+    def test_only_what_the_history_has_stays(self):
+        for outcome, yes in (("delivered", True), ("failed", True), ("cancelled", False), ("no_speech", False)):
+            self.assertEqual(keep.stays({"id": "20260102-1", "outcome": outcome}), yes, outcome)
+        self.assertFalse(keep.stays(None))
+        self.assertFalse(keep.stays({"id": "../../x", "outcome": "delivered"}))
+
+    def test_a_dictation_the_history_leaves_out_is_not_waited_for(self):
+        with mock.patch.object(keep, "state", return_value="idle"):
+            self.assertIsNone(keep.find(time.time(), patience=.1))
+
+    def test_off_and_private_mean_no_sound(self):
+        for prefs, history, yes in (({}, "enabled = true", True), ({"recordings": False}, "enabled = true", False), ({}, "enabled = false", False), ({}, "enabled = true\npaused = true", False)):
+            (keep.SETTINGS / "app.json").write_text(json.dumps(prefs))
+            (keep.SETTINGS / "config.toml").write_text(f"[history]\n{history}\n")
+            self.assertEqual(keep.wanted(), yes, (prefs, history))
+
+    def test_old_ones_go_and_then_the_oldest_until_it_fits(self):
+        self.sound("old.flac", days=8)
+        self.sound(".1.part", days=1)
+        a, b, c = (self.sound(f"{n}.flac", 200 * 10**6, days=d) for n, d in (("a", 3), ("b", 2), ("c", 1)))
+        keep.tidy_up()
+        self.assertEqual(sorted(keep.FOLDER.iterdir()), [b, c])
+        self.assertFalse(a.exists())
+
+    def test_deleting_a_dictation_deletes_its_sound(self):
+        d = store.Dictation({"id": "x1", "ts_start": "2026-01-02T10:00:00+00:00"})
+        for ok in (False, True):
+            f = self.sound("x1.flac")
+            with mock.patch.object(store, "run", lambda _args, done, ok=ok: done(ok, "")):
+                store.forget(d, lambda *_: None)
+            self.assertEqual(f.exists(), not ok)
+        self.sound("x2.flac")
+        store.forget_kept()
+        self.assertEqual(list(keep.FOLDER.iterdir()), [])
+
+    def test_the_switch(self):
+        answers = []
+        with mock.patch.object(models, "background", now), mock.patch.object(models, "_applied", return_value=(True, "")) as applied:
+            store.CONFIG.write_text('[output]\npre_recording_command = "hyprctl dispatch submap x"')
+            models.keep_recordings(True, lambda ok, why: answers.append(ok))
+            self.assertFalse(applied.called)  # the person's own command stays
+            store.CONFIG.write_text('engine = "whisper"')
+            models.keep_recordings(True, lambda ok, why: answers.append(ok))
+            self.assertEqual(applied.call_args[0][0], [("output.pre_recording_command", models.KEEPER)])
+            f = self.sound("x.flac")
+            models.keep_recordings(False, lambda ok, why: answers.append(ok))
+        self.assertEqual(answers, [False, True, True])
+        self.assertFalse(f.exists() or keep.wanted())
+
+    def test_a_sound_becomes_a_plain_wav(self):
+        a, b = keep.FOLDER / "a.wav", keep.FOLDER / "b.wav"
+        said = struct.pack("<4000h", *range(4000))
+        with wave.open(str(a), "wb") as w:
+            w.setparams((1, 2, 16000, 0, "NONE", ""))
+            w.writeframes(said)
+        try:
+            sounds.to_wav(a, b)
+        except OSError as e:
+            self.skipTest(str(e))
+        with wave.open(str(b)) as w:
+            self.assertEqual((w.getframerate(), w.readframes(9999)), (16000, said))
+
+
+if __name__ == "__main__":
+    unittest.main()
