@@ -362,5 +362,19 @@
   "It wrote nothing": "Hiçbir şey yazmadı",
   "Could not play it": "Çalınamadı",
   "Try it": "Dene",
-  "The first time takes half a minute": "İlk seferinde yarım dakika sürer"
+  "The first time takes half a minute": "İlk seferinde yarım dakika sürer",
+  "Stop||a recording that plays": "Durdur",
+  "Write it again with": "Şununla yeniden yaz",
+  "Get a model for this language on the Models page first": "Önce Modeller sayfasından bu dil için bir model indir",
+  "{model} is listening": "{model} dinliyor",
+  "The same as before": "Öncekiyle aynı",
+  "Keep this one": "Bunu kullan",
+  "Listen, or write it again": "Dinle ya da yeniden yazdır",
+  "Keep the recordings": "Ses kayıtlarını sakla",
+  "For 7 days, to listen or write again. Off deletes them": "7 gün boyunca; dinlemek ya da yeniden yazdırmak için. Kapatınca silinir",
+  "The recording is not there any more": "Ses kaydı artık yok",
+  "Your Voxtype settings already run another command when a recording starts": "Voxtype ayarlarında kayıt başlarken çalışan başka bir komut var",
+  "The recording could not be read": "Ses kaydı okunamadı",
+  "Old recordings could not be deleted": "Eski ses kayıtları silinemedi",
+  "The last one could not be kept": "Sonuncusu saklanamadı"
 }

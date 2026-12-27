@@ -4,7 +4,7 @@ In order. Tick an item in the pull request that finishes it.
 
 - [x] **Models.** The sidebar shows the speech model and what it runs on. A Models page downloads and switches them, and suggests one for this computer. Ten online services work with a person's own key.
 - [ ] **Updates.** A quiet "Update" in the sidebar when a tested engine version is out. One click downloads, checks, switches and goes back on failure.
-- [ ] **Listen again.** Keep recordings as Opus for 7 days and at most 500 MB, oldest deleted first, easy to turn off. In History: play a dictation, and write it again with another model. Voxtype deletes a recording once it is written, so this needs a change there.
+- [x] **Listen again.** In History: play a dictation, and write it again with another model ([ADR-0008](adr/0008-kept-recordings.md)).
 - [x] **First start and names.** See below. What is left is offering a name (point 4).
 - [ ] **Offer a name when unsure.** History marks words that may be a name, and one click decides ([ADR-0005](adr/0005-it-knows-the-person.md)).
 - [ ] **Try the names rule with real people.** So far only synthetic voices.

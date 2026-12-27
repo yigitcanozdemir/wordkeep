@@ -1,4 +1,5 @@
 """The first start: it sets up a new computer and never touches what is already there."""
+import json
 import os
 import sys
 import tempfile
@@ -24,15 +25,16 @@ class FirstStart(unittest.TestCase):
 
     def test_older_settings_notice_silence_too(self):
         store.CONFIG.parent.mkdir(parents=True, exist_ok=True)
-        ours = f'[vad]\nmodel = "{start.models.DETECTOR}"'
-        for text, state, names in (('engine = "whisper"', "idle", ["vad.enabled", "vad.backend", "vad.model", "output.notification.on_no_speech"]),
-                                   ("[output.notification]\non_no_speech = true", "idle", ["vad.enabled", "vad.backend", "vad.model"]),
-                                   ('[vad]\nmodel = "/old/silero-vad.bin"', "idle", ["vad.model", "output.notification.on_no_speech"]),
-                                   (ours, "idle", None), ("[vad]\nenabled = false", "idle", None), ('engine = "whisper"', "off", None)):
+        keeper = f"pre_recording_command = {json.dumps(start.models.KEEPER)}"
+        ours = f'[output]\n{keeper}\n[vad]\nmodel = "{start.models.DETECTOR}"'
+        for text, state, names in (('engine = "whisper"', "idle", ["vad.enabled", "vad.backend", "vad.model", "output.notification.on_no_speech", "output.pre_recording_command"]),
+                                   ("[output.notification]\non_no_speech = true", "idle", ["vad.enabled", "vad.backend", "vad.model", "output.pre_recording_command"]),
+                                   ('[output]\npre_recording_command = "python3 /old/keep.py & # wordkeep"\n[vad]\nmodel = "/old/silero-vad.bin"', "idle", ["vad.model", "output.pre_recording_command"]),
+                                   (ours, "idle", None), ('[output]\npre_recording_command = "python3 /mine/keep.py &"\n[vad]\nenabled = false', "idle", None), ('engine = "whisper"', "off", None)):
             store.CONFIG.write_text(text)
             with mock.patch.object(start.models, "_applied", return_value=(True, "")) as applied, mock.patch.object(store, "state", return_value=state), \
                     mock.patch.object(start.models, "background", lambda work, done: done(*work())):
-                start.models.notice_silence(lambda *_: None)
+                start.models.catch_up(lambda *_: None)
             self.assertEqual([k for k, _v in applied.call_args[0][0]] if applied.called else None, names, text)
 
     def test_new_settings_are_valid_and_complete(self):
@@ -43,6 +45,7 @@ class FirstStart(unittest.TestCase):
         self.assertEqual(store.names(), {})
         self.assertEqual(store.prefs()["cleanup"], {"kind": "rules"})
         self.assertTrue(c["vad"]["enabled"] and Path(c["vad"]["model"]).exists())
+        self.assertTrue(start.models.keeps_recordings(c))
         self.assertEqual(c["output"]["notification"], {"on_transcription": False, "on_no_speech": False})  # no message for every dictation
 
     def test_nothing_that_exists_is_overwritten(self):

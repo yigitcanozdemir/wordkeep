@@ -35,6 +35,8 @@ If anything in the clean-up fails, what you said goes on unchanged.
 | `app/swap.py` | What the swap shortcut runs |
 | `app/tidy.py` | The clean-up models Wordkeep runs itself, with llama.cpp in the service `wordkeep-tidy` |
 | `app/mic_test.py` | Trying the microphone in Settings |
+| `app/keep.py`, `app/sounds.py` | Voxtype runs `keep.py` when a recording starts. It makes a second recording and keeps it for a week |
+| `app/again.py` | Listening to a dictation, and writing it again with another model |
 | `app/place.py` | Where the models are kept, and moving them to another disk |
 | `app/words.py`, `app/words/` | The app's own texts in other languages, one file each |
 | `app/start.py` | The first start on a new computer. It adds what is missing and overwrites nothing |

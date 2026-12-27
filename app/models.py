@@ -9,6 +9,7 @@ import ipaddress
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import struct
@@ -25,6 +26,7 @@ from pathlib import Path
 
 from gi.repository import GLib
 
+import sounds
 import store
 from words import tr
 
@@ -235,13 +237,32 @@ def _reason(text):
     return lines[-1][:140]
 
 
-def transcribe(sound, engine):
+def transcribe(sound, engine, patience=60):
     """What the speech model writes for a sound file. engine: store.engine_words() of the language it is in."""
-    ok, out, err = _run([store.VOXTYPE, "-q", *engine, "transcribe", str(sound)])
+    ok, out, err = _run([store.VOXTYPE, "-q", *engine, "transcribe", str(sound)], timeout=patience)
     if not ok:
         raise RuntimeError(_reason(err) if err.strip() else tr("The speech model did not answer"))
     # The command says what it does first; the text follows after an empty line.
     return re.split(r"\n\s*\n", out.strip())[-1].strip()
+
+
+def write_again(d, m, tidied):
+    """What another model on this computer makes of a kept recording. Nothing leaves the computer here, so an online service does not tidy it."""
+    sound, code = store.recording(d), d.language or store.language()
+    if not sound:
+        raise RuntimeError(tr("The recording is not there any more"))
+    words = [*(["--whisper-mode", "local"] if m.engine == "whisper" else []), "--engine", m.engine, "--model", m.name, *([] if m.engine == "parakeet" else ["--language", code])]
+    with tempfile.TemporaryDirectory(prefix="wordkeep-", dir=store.RUN if store.RUN.is_dir() else None) as folder:
+        plain = Path(folder) / "again.wav"
+        try:
+            sounds.to_wav(sound, plain)
+        except OSError:
+            raise RuntimeError(tr("The recording could not be read")) from None
+        text = transcribe(plain, words, 300)
+    if text and tidied and tidy()["kind"] != "online":
+        ok, better, _err = _run([os.path.expanduser(store.CLEANUP), "--here", *([] if code == "en" else ["--language", code])], text)
+        text = better.strip() if ok and better.strip() else text  # never less than what was heard
+    return text
 
 
 def background(work, done):
@@ -283,18 +304,58 @@ def use_microphone(name, done):
 DETECTOR = Path(__file__).resolve().with_name("silero-vad.bin")
 
 
-def notice_silence(done):
-    """For settings from before Wordkeep did this, and when the app has moved. What somebody chose stays."""
+# Runs beside every recording and must not hold it up, so the shell does not wait for it.
+KEEPER = f"python3 {shlex.quote(str(Path(__file__).resolve().with_name('keep.py')))} & # wordkeep"
+
+
+def _keeper(c):
+    """'ours', 'old' when the app was somewhere else before, 'other' for a command of the person, or None."""
+    now = c.get("output", {}).get("pre_recording_command")
+    if not now:
+        return None
+    return "ours" if now == KEEPER else "old" if now.endswith("& # wordkeep") else "other"
+
+
+def catch_up(done):
+    """For settings from before Wordkeep noticed silence and kept recordings, and when the app has moved. What somebody chose stays."""
     def work():
         with _one:
-            c = store.config()
-            now = c.get("vad")
-            model = Path((now or {}).get("model") or "")
-            ours = model.name == DETECTOR.name and not model.exists()  # the app was there before
-            if not c or (now is not None and not ours) or not _idle() or store.state() in ("off", "stopped"):
+            if not _idle() or store.state() in ("off", "stopped"):
                 return True, ""  # a dictation that is switched off is not switched on for this
-            quiet = [] if "on_no_speech" in c.get("output", {}).get("notification", {}) else [("output.notification.on_no_speech", "false")]
-            return _applied([("vad.enabled", "true"), ("vad.backend", "whisper"), ("vad.model", str(DETECTOR)), *quiet][2 * ours:], False)
+            c, changes = store.config(), []
+            vad = c.get("vad")
+            model = Path((vad or {}).get("model") or "")
+            if vad is None:
+                changes += [("vad.enabled", "true"), ("vad.backend", "whisper"), ("vad.model", str(DETECTOR))]
+                if "on_no_speech" not in c.get("output", {}).get("notification", {}):
+                    changes.append(("output.notification.on_no_speech", "false"))
+            elif model.name == DETECTOR.name and not model.exists():
+                changes.append(("vad.model", str(DETECTOR)))
+            if _keeper(c) == "old" or _keeper(c) is None and store.prefs().get("recordings", True):
+                changes.append(("output.pre_recording_command", KEEPER))
+            return _applied(changes, False) if c and changes else (True, "")
+    background(work, done)
+
+
+def keeps_recordings(c):
+    return _keeper(c) in ("ours", "old") and store.prefs().get("recordings", True)
+
+
+def keep_recordings(on, done):
+    """Off also deletes the ones there are."""
+    def work():
+        with _one:
+            if not on:
+                store.set_pref("recordings", False)
+                store.drop_recordings()
+                return True, ""
+            kind = _keeper(store.config())
+            if kind == "other":
+                return False, tr("Your Voxtype settings already run another command when a recording starts")
+            ok, why = (True, "") if kind == "ours" else _applied([("output.pre_recording_command", KEEPER)], False)
+            if ok:
+                store.set_pref("recordings", True)
+            return ok, why
     background(work, done)
 
 

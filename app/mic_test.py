@@ -1,11 +1,12 @@
 """Trying the microphone: say something, hear it back, and read what the speech model made of it."""
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
+from gi.repository import GLib, Gtk  # noqa: E402
 
 import learn  # noqa: E402
 import models  # noqa: E402
 import store  # noqa: E402
+from again import Player  # noqa: E402
 from words import tr  # noqa: E402
 from draw import Icon, Voice  # noqa: E402
 from parts import box, button, empty, label  # noqa: E402
@@ -30,7 +31,8 @@ class MicTest(Gtk.Box):
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12, width_request=320)
         self.add_css_class("form")
-        self.win, self.recording, self.timer, self.player = win, None, 0, None
+        self.win, self.recording, self.timer = win, None, 0
+        self.player = Player(lambda: win.say(tr("Could not play it")))
         self.connect("unmap", lambda *_: self.stop())
         self.listen()
 
@@ -89,29 +91,11 @@ class MicTest(Gtk.Box):
         models.background(lambda: (r.stop(), (True, ""))[1], stopped)
 
     def play(self):
-        self.silence()
-
-        def ended(player, result):
-            try:
-                player.wait_check_finish(result)
-            except GLib.Error:
-                if player is self.player:  # nobody stopped it
-                    self.win.say(tr("Could not play it"))
-        try:
-            self.player = Gio.Subprocess.new(["paplay", str(self.recording.path)], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
-        except GLib.Error:
-            self.win.say(tr("Could not play it"))
-            return
-        self.player.wait_check_async(None, ended)
+        self.player.play(self.recording.path)
 
     def tell(self, text):
         empty(self)
         self.append(label(text, "strong", wrap=True, max_width_chars=30))
-
-    def silence(self):
-        player, self.player = self.player, None
-        if player:
-            player.force_exit()
 
     def quiet(self):
         if self.timer:
@@ -120,7 +104,7 @@ class MicTest(Gtk.Box):
 
     def stop(self):
         self.quiet()
-        self.silence()
+        self.player.stop()
         if self.recording:
             self.recording.drop()
         self.recording = None

@@ -45,7 +45,7 @@ def demo():
     config.mkdir(parents=True)
     (config / "terms.txt").write_text("\n".join(NAMES) + "\n")
     (config / "app.json").write_text(json.dumps({"words": WORDS}))
-    (config / "config.toml").write_text('engine = "cohere"\n\n[cohere]\nmodel = "cohere-transcribe-2.0-Q8_0.gguf"\n\n[history]\nenabled = true\n\n[vad]\nenabled = true\n')
+    (config / "config.toml").write_text('engine = "cohere"\n\n[cohere]\nmodel = "cohere-transcribe-2.0-Q8_0.gguf"\n\n[history]\nenabled = true\n\n[vad]\nenabled = true\n\n[output]\npre_recording_command = "python3 /made/up/keep.py & # wordkeep"\n')
     models = history.parent / "models"
     models.mkdir()
     for name in ("cohere-transcribe-2.0-Q8_0.gguf", "ggml-small.en.bin"):
@@ -80,12 +80,14 @@ def shot(what):
 def window():
     """Walks through the pages, then ends."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+    import keep
     import learn
     import models
     import store
     import wordkeep
     from gi.repository import GLib, Gtk
     store.set_shortcut("<Control>space")
+    models.catch_up = lambda _done: None  # there is no engine here to try new settings with
     models.ollama_models = lambda: [("qwen3.5:4b", 3389983735)]  # not what is on the computer that takes the pictures
     if os.environ.get("GPU"):  # how another card looks
         pc = models.computer()
@@ -206,7 +208,20 @@ def window():
         app.win.popover and app.win.popover.popdown()
         tabs.choose(key)
     pages, sets = app_models, app_settings
-    steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
+    def again_form():
+        keep.FOLDER.mkdir()
+        (keep.FOLDER / "4.flac").write_bytes(b"x")
+        app.win.reload()
+        row = app.win.list.get_first_child()
+        while not hasattr(row, "again"):
+            row = row.get_next_sibling()
+        row.again.emit("clicked")
+
+    def again_done():
+        models.write_again = lambda *_: "Fotoğraflar için teşekkürler. En çok ikincisini sevdim." if WORDS == "tr" else "Thanks for the photos. The second one is my favourite, the light on the water is really nice."
+        app.win.popover.get_child().write(models.LOCAL[0])
+
+    steps = [("history", lambda: app.win.look(LOOK)), ("again", again_form), ("again-done", again_done), ("names", lambda: (app.win.popover.popdown(), app.win.go("names"))), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
              ("models-end", lambda: bottom()), ("models-online", lambda: tab(pages(), "online")), ("key", key_form), ("models-tidy", lambda: tab(pages(), "tidy")), ("models-tidy-end", lambda: bottom()),
              ("settings", lambda: app.win.go("settings")), ("mic", mic_form), ("mic-done", mic_done), ("settings-languages", lambda: (app.win.popover and app.win.popover.popdown(), two())), ("settings-pick", pick), ("settings-writing", lambda: tab(sets(), "Writing")),
              ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("online-text", online_text), ("welcome", lambda: app.win.welcome(True)), ("welcome-names", welcome_names),

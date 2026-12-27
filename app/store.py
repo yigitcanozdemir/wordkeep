@@ -21,6 +21,8 @@ from urllib.parse import urlencode
 
 from gi.repository import Gio, GLib
 
+import keep
+
 VERSION = "0.1.0"
 HOMEPAGE = "https://github.com/yigitcanozdemir/wordkeep"
 HOME = Path.home()
@@ -125,6 +127,7 @@ class Dictation:
         self.day = self.start.date()
         self.seconds = (d.get("audio_ms") or 0) / 1000
         self.outcome = d.get("outcome")
+        self.language = d.get("language")
         self.copied_only = bool((d.get("output") or {}).get("fell_back"))
         self.words = len(self.text.split())
 
@@ -175,10 +178,40 @@ def dictations(packed=True):
 
 
 def forget_kept():
-    """Deletes what the engine keeps beside the history: recordings that failed, and text that could not be pasted."""
+    """Deletes what is kept beside the history: the recordings, those that failed, and text that could not be pasted."""
+    drop_recordings()
     state = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "voxtype"
     for f in [*state.glob("failed-audio/*.wav"), *state.glob("undelivered/*.txt")]:
         f.unlink(missing_ok=True)
+
+
+def recording(d):
+    """The sound of a dictation while it is kept, or None."""
+    f = keep.FOLDER / f"{d.id}.flac"
+    return f if f.exists() else None
+
+
+def drop_recordings():
+    """Also one that is being made: without its file it cannot be kept."""
+    for f in [*keep.FOLDER.glob("*.flac"), *keep.FOLDER.glob(".*.part")]:
+        f.unlink(missing_ok=True)
+
+
+def correct(d, text, done):
+    """Another text for a dictation; done(ok) comes back on the interface thread."""
+    run([VOXTYPE, "history", "correct", d.id, "--", text], lambda ok, _out: done(ok))
+
+
+def forget(d, done):
+    """Deletes a dictation and its sound; done(ok) comes back on the interface thread."""
+    def deleted(ok, _out):
+        try:
+            if ok:
+                (keep.FOLDER / f"{d.id}.flac").unlink(missing_ok=True)
+        except OSError:
+            ok = False
+        done(ok)
+    run([VOXTYPE, "history", "delete", d.id], deleted)
 
 
 def corrected(text, heard, name):

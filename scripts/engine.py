@@ -261,12 +261,21 @@ def tests(home, run, wav, address):
             models._apply([("engine", m.engine), (f"{m.engine}.model", m.name), ("whisper.mode", "local")], False)
             done = []
             with mock.patch.object(models, "background", lambda work, then: then(*work())):
-                models.notice_silence(lambda *a: done.append(a))
+                models.catch_up(lambda *a: done.append(a))
             ok = done[0][0] and store.config()["vad"]["model"] == str(models.DETECTOR)
             history = home / ".local/share/voxtype/history"
             before = sum(f.read_text().count('"no_speech"') for f in history.glob("*.jsonl"))
             short = [dictate(None, s)[:2] for s in (.3, .3, .8, 1.5)]
             heard = sum(f.read_text().count('"no_speech"') for f in history.glob("*.jsonl")) - before
+            import keep
+            time.sleep(1)
+            check("keeps no sound of silence", not list(keep.FOLDER.glob("*.flac")))
+            text = dictate(wav, 11)[1]
+            t = time.monotonic()
+            while not (sound := store.recording(store.dictations()[0])) and time.monotonic() - t < 8:
+                time.sleep(.1)
+            again = models.write_again(store.dictations()[0], m, False) if sound else ""
+            check("keeps the sound, and another model can write it", right(text, SAID) > .9 and right(again, SAID) > .94, f"{right(again, SAID):.0%} right, {sound.stat().st_size // 1024 if sound else 0} KB")
             check("writes nothing when nobody spoke", ok and short == [("recording", "")] * 4 and heard == 4, f"{heard} of 4 recordings had no speech")
             (side / "second").mkdir()
             t = time.monotonic()
