@@ -116,3 +116,6 @@ window.vx { background: var(--base); color: var(--ink); }
 .vx .info > button:hover { background: var(--chip); color: var(--ink); }
 .vx .example { font-size: 21px; font-weight: 560; }
 .vx spinner { min-width: 22px; min-height: 22px; }
+.vx .heardtag { background: var(--chip); border-radius: 9px; padding: 0 2px 0 11px; min-height: 34px; }
+.vx .heardtag > button { min-width: 28px; min-height: 28px; padding: 0; border-radius: 7px; color: var(--sub); }
+.vx .heardtag > button:hover { background: var(--press); color: var(--ink); }

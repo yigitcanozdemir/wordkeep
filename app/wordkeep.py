@@ -16,7 +16,7 @@ import store  # noqa: E402
 import models  # noqa: E402
 from draw import DayStrip, Icon, Logo, Mark, Tabs, Voice  # noqa: E402
 from models_page import ModelsPage  # noqa: E402
-from parts import box, button, empty, esc, info, label  # noqa: E402
+from parts import Words, box, button, empty, esc, info, label  # noqa: E402
 
 PAGE = 60
 
@@ -645,12 +645,12 @@ class Window(Adw.ApplicationWindow):
         self.say(f"{same or name} added")
 
     def edit_name(self, parent, name):
-        name_field, heard_field = self.field(name, "Name", "Name"), self.field(", ".join(self.known[name]), "cloud duet, clothed dirt", "Heard as")
+        name_field, add_field = self.field(name, "Name", "Name"), self.field("", "Add one, then Enter", "Add a word it is heard as")
 
         def save():
             new = name_field.get_text().strip()
             if new:
-                heard = [h.strip() for h in heard_field.get_text().split(",") if h.strip()]
+                heard = words.all()
                 p.popdown()
                 store.save_name(new, heard, old=name)
                 self.names_changed()
@@ -661,14 +661,13 @@ class Window(Adw.ApplicationWindow):
             store.remove_name(name)
             self.names_changed()
             self.say(f"{name} removed", undo=lambda: (store.save_name(name, heard), self.names_changed()))
-        form = box(label("Name", "sub", "small"), name_field, label("Heard as, with commas between", "sub", "small", margin_top=8), heard_field,
+        words = Words(self.known[name], add_field, save)
+        form = box(label("Name", "sub", "small"), name_field, label("Heard as", "sub", "small", margin_top=8), words,
                    box(button("Save", save, "btn", "solid", hexpand=True), button("Remove", remove, "btn", "bad"), gap=8, margin_top=12),
                    vertical=True, gap=5, classes=("form",), width_request=340)
         p = self.pop(parent, form)
-        for f in (name_field, heard_field):
-            f.connect("activate", lambda *_: save())
-        heard_field.grab_focus_without_selecting()
-        heard_field.set_position(-1)
+        name_field.connect("activate", lambda *_: save())
+        add_field.grab_focus()
         name_field.select_region(0, 0)
 
     # ---- settings
