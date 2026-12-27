@@ -248,18 +248,19 @@ def talk(action):
     return ["record", action, *([] if language() == pair()[0] else ["--profile", profile(language())])]
 
 
-def destination(code):
-    """Where the sound of a language goes, as one word: "@en here", or the service. A recording goes only where its person knew it would."""
-    c = config()
-    whisper, engine = c.get("whisper", {}), c.get("engine", "whisper") if code == pair()[0] else c.get("profiles", {}).get(profile(code), {}).get("engine")
-    if engine == "remote" or code == pair()[0] and engine == "whisper" and whisper.get("mode") == "remote":
-        return f"@{code} {whisper.get('remote_provider')} {whisper.get('remote_endpoint')}"
-    return f"@{code} {engine if engine in ONLINE else 'here'}"
+def destination(code, c):
+    """Where the sound of a language goes with these settings: "@en first here", or the service. A recording goes only where its person knew it would."""
+    first = code == pair()[0]
+    whisper, engine = c.get("whisper", {}), c.get("engine", "whisper") if first else c.get("profiles", {}).get(profile(code), {}).get("engine")
+    place = f"@{code} {'first' if first else 'second'}"
+    if engine == "remote" or first and engine == "whisper" and "remote" in (whisper.get("mode"), whisper.get("backend")):
+        return f"{place} {whisper.get('remote_provider')} {whisper.get('remote_endpoint')}"
+    return f"{place} {engine if engine in ONLINE else 'here'}"
 
 
 def engine_words():
     """What models.transcribe() needs to use the model of the language that is on: first where it goes, then the words for Voxtype, which knows no profiles there."""
-    where = destination(language())
+    where = destination(language(), config())
     p = config().get("profiles", {}).get(profile(language()), {}) if language() != pair()[0] else {}
     if p.get("engine") in ("remote", *ONLINE):
         return [where, "--profile", profile(language())]  # models.transcribe() knows what to do with it

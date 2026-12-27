@@ -277,8 +277,7 @@ def choose(first, second, chosen, done):
                 try:
                     note_rests(changes, c)
                 except OSError as e:
-                    models.put_back(before)
-                    return False, str(e)[:140]
+                    return False, str(e)[:140] if models.put_back(before) else tr("That did not work, and the old settings could not be put back. Please start Wordkeep again")
             now = store.language()
             if not store.set_languages([first] + ([second] if second else []), now if now in (first, second) else first):
                 models.put_back(before)

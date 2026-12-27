@@ -245,17 +245,19 @@ def _reason(text):
 def transcribe(sound, engine, patience=60):
     """What the speech model writes for a sound file. engine: store.engine_words() of the language it is in."""
     engine = list(engine)
-    if engine and engine[0].startswith("@"):
-        where = engine.pop(0)
-        if store.destination(where[1:].split()[0]) != where:  # another service was chosen after this was said
-            raise RuntimeError(tr("The settings changed meanwhile. Please try again"))
     with tempfile.TemporaryDirectory(prefix="wordkeep-") as folder:
-        if engine[:1] == ["--profile"]:  # a service for the second language: the command knows no profiles, so it gets settings of its own
-            copy = Path(folder) / "config.toml"
-            why = _write_changed(copy, store.CONFIG.read_text(encoding="utf-8"), profile_as_plain(store.config().get("profiles", {}).get(engine[1])))
+        if engine and engine[0].startswith("@"):
+            # One copy of the settings is looked at and then used, so a change meanwhile cannot send the sound somewhere else.
+            where, copy, text = engine.pop(0), Path(folder) / "config.toml", store.CONFIG.read_text(encoding="utf-8")
+            c, changes = tomllib.loads(text), []
+            if store.destination(where[1:].split()[0], c) != where:
+                raise RuntimeError(tr("The settings changed meanwhile. Please try again"))
+            if engine[:1] == ["--profile"]:  # a service for the second language: the command knows no profiles
+                changes, engine = profile_as_plain(c["profiles"][engine[1]]), []
+            why = _write_changed(copy, text, changes)
             if why:
                 raise RuntimeError(why)
-            engine = ["-c", str(copy)]
+            engine = ["-c", str(copy), *engine]
         ok, out, err = _run([store.VOXTYPE, "-q", *engine, "transcribe", str(sound)], timeout=patience)
     if not ok:
         raise RuntimeError(_reason(err) if err.strip() else tr("The speech model did not answer"))
@@ -265,8 +267,6 @@ def transcribe(sound, engine, patience=60):
 
 def profile_as_plain(p):
     """The settings that make the plain setup do what a profile with an online service does."""
-    if not p:
-        raise RuntimeError(tr("The settings changed meanwhile. Please try again"))
     engine, model, code = p["engine"], p.get("model"), p.get("language")
     if engine == "remote":
         return [("whisper.mode", "remote"), ("engine", "whisper"), *([("whisper.remote_model", model)] if model else []), *([("whisper.language", code)] if code else [])]
