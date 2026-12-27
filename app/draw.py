@@ -6,6 +6,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Graphene, Gsk, Gtk, Pango  # noqa: E402
 
+import models  # noqa: E402
 from logos import LOGOS  # noqa: E402
 
 ICONS = {  # 24 x 24, one stroke; "f:" parts are filled
@@ -135,6 +136,7 @@ class Computer(Gtk.Widget):
         super().__init__(width_request=290, height_request=132, valign=Gtk.Align.CENTER, halign=Gtk.Align.END)
         self.gpu, self.cores = gpu, cores
         self.update_property([Gtk.AccessibleProperty.LABEL], [gpu or f"Processor with {cores} threads"])
+        self.set_tooltip_text(gpu)
 
     def do_snapshot(self, s):
         ink, paper = self.get_color(), rgba("#FFD61F")
@@ -160,14 +162,11 @@ class Computer(Gtk.Widget):
             line.set_line_cap(Gsk.LineCap.ROUND)
             s.append_stroke(blades.to_path(), line, ink)
             s.append_fill(circle(x, 60, 11), Gsk.FillRule.WINDING, ink)
-        words = self.gpu.split()
-        at = next((i for i, w in enumerate(words) if any(c.isdigit() for c in w)), 0)
-        big, small = words[at][:7], " ".join(words[:at]) or " ".join(words[at + 1:])
-        write(self, s, big, 20 if len(big) < 6 else 15, 152, 66, paper)
-        if small and small != big:
-            write(self, s, small[:9], 12, 152, 48, paper, 640)
-        if at and words[at + 1:]:
-            write(self, s, " ".join(words[at + 1:])[:9], 12, 152, 84, paper, 640)
+        above, big, below = models.card_name(self.gpu)
+        write(self, s, big, 20 if len(big) < 6 else 15 if len(big) < 8 else 13, 152, 66, paper)
+        for text, y in ((above, 48), (below, 84)):
+            if text:
+                write(self, s, text, 12, 152, y, paper, 640)
 
     def processor(self, s, ink, paper):
         for i in range(8):

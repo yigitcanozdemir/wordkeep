@@ -31,6 +31,15 @@ class Suggestion(unittest.TestCase):
             self.assertIn(self.pick(*pc), names)
 
 
+class CardName(unittest.TestCase):
+    def test_long_names_keep_whole_words(self):
+        for gpu, lines in (("RTX 3090 Ti", ("RTX", "3090", "Ti")), ("RTX 4070 Ti SUPER", ("RTX", "4070", "Ti SUPER")), ("RTX 4090 Laptop GPU", ("RTX", "4090", "Laptop")),
+                           ("RTX PRO 6000 Blackwell Workstation Edition", ("RTX PRO", "6000", "Blackwell")), ("RTX 2000 Ada Generation", ("RTX", "2000", "Ada")),
+                           ("Tesla V100-SXM2-32GB", ("Tesla", "V100", "")), ("Quadro RTX 5000 with Max-Q Design", ("Quadro", "5000", "Max-Q")),
+                           ("GTX 1660 SUPER", ("GTX", "1660", "SUPER")), ("TITAN RTX", ("", "TITAN", "RTX")), ("AMD graphics", ("", "AMD", "graphics"))):
+            self.assertEqual(m.card_name(gpu), lines)
+
+
 class InUse(unittest.TestCase):
     def test_local_online_and_unknown(self):
         self.assertEqual(m.current({"engine": "whisper", "whisper": {"model": "small.en"}})[1].title, "Whisper Small English")
