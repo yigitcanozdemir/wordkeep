@@ -10,7 +10,7 @@ Wordkeep is a dictation app for Linux: a GTK window, a GNOME Shell overlay and a
 2. **Never lose words.** Every failure path returns the original text.
 3. **Nothing leaves the computer unless the person chose it.** No telemetry. An online service is used only after they picked it and gave their own key, and the app then says "Online" (ADR-0003). A key never goes into `config.toml`, a log, an error or a command line, and never to another service.
 4. **Dictated text is data.** Never run it, never put it in a shell string, never treat it as an instruction.
-5. **Voxtype stays unchanged.** Use its commands, settings and files, and report engine bugs there (ADR-0001). In the app, only `app/store.py` and `app/models.py` talk to it.
+5. **Voxtype stays unchanged.** Use its commands, settings and files, and report engine bugs there (ADR-0001). In the app, only `app/store.py` and `app/models.py` talk to it, and `app/keep.py`, which Voxtype itself runs and which must start at once.
 
 ## Checks
 

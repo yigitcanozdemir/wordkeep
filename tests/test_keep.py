@@ -49,6 +49,9 @@ class Kept(unittest.TestCase):
         self.write(("before", t - 60, "delivered"), ("this", t - .1, "delivered"), ("next", t + 1, "delivered"))
         self.assertEqual(keep.entry(t)["id"], "this")
         self.assertIsNone(keep.entry(t - 30))
+        self.assertIsNone(keep.entry(t, before={"this"}))  # a quick second one does not take the place of the first
+        self.write(("a", t - .1, "delivered"), ("b", t - .4, "delivered"))
+        self.assertIsNone(keep.entry(t))  # not clear, so nothing
 
     def test_only_what_the_history_has_stays(self):
         for outcome, yes in (("delivered", True), ("failed", True), ("cancelled", False), ("no_speech", False)):
@@ -81,7 +84,12 @@ class Kept(unittest.TestCase):
             with mock.patch.object(store, "run", lambda _args, done, ok=ok: done(ok, "")):
                 store.forget(d, lambda *_: None)
             self.assertEqual(f.exists(), not ok)
+        with mock.patch.object(store, "run", lambda _args, done: done(True, "")), mock.patch.object(Path, "unlink", side_effect=PermissionError):
+            said = []
+            store.forget(d, said.append)
+        self.assertEqual(said, [False])
         self.sound("x2.flac")
+        self.sound(".1.part")
         store.forget_kept()
         self.assertEqual(list(keep.FOLDER.iterdir()), [])
 
@@ -98,6 +106,16 @@ class Kept(unittest.TestCase):
             models.keep_recordings(False, lambda ok, why: answers.append(ok))
         self.assertEqual(answers, [False, True, True])
         self.assertFalse(f.exists() or keep.wanted())
+
+    def test_written_again_without_leaving_the_computer(self):
+        self.sound("x1.flac")
+        d = store.Dictation({"id": "x1", "ts_start": "2026-01-02T10:00:00+00:00", "language": "tr"})
+        for kind, tidied, calls in (("rules", True, 1), ("online", True, 0), ("rules", False, 0)):
+            store.set_pref("cleanup", {"kind": kind, "service": "groq", "model": "x"})
+            with mock.patch.object(sounds, "to_wav"), mock.patch.object(models, "transcribe", return_value="şey evet"), \
+                    mock.patch.object(models, "_run", return_value=(True, "evet", "")) as run:
+                self.assertEqual(models.write_again(d, models.LOCAL[3], tidied), "evet" if calls else "şey evet")
+            self.assertEqual(run.call_count, calls, kind)
 
     def test_a_sound_becomes_a_plain_wav(self):
         a, b = keep.FOLDER / "a.wav", keep.FOLDER / "b.wav"

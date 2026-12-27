@@ -269,13 +269,13 @@ def tests(home, run, wav, address):
             heard = sum(f.read_text().count('"no_speech"') for f in history.glob("*.jsonl")) - before
             import keep
             time.sleep(1)
-            check("keeps no sound of silence", not list(keep.FOLDER.glob("*")))
+            check("keeps no sound of silence", not list(keep.FOLDER.glob("*.flac")))
             text = dictate(wav, 11)[1]
             t = time.monotonic()
             while not (sound := store.recording(store.dictations()[0])) and time.monotonic() - t < 8:
                 time.sleep(.1)
-            again = models.write_again(store.dictations()[0], m) if sound else ""
-            check("keeps the sound, and another model can write it", right(text, SAID) > .9 and right(again, SAID) > .9, f"{right(again, SAID):.0%} right, {sound.stat().st_size // 1024 if sound else 0} KB")
+            again = models.write_again(store.dictations()[0], m, False) if sound else ""
+            check("keeps the sound, and another model can write it", right(text, SAID) > .9 and right(again, SAID) > .94, f"{right(again, SAID):.0%} right, {sound.stat().st_size // 1024 if sound else 0} KB")
             check("writes nothing when nobody spoke", ok and short == [("recording", "")] * 4 and heard == 4, f"{heard} of 4 recordings had no speech")
             (side / "second").mkdir()
             t = time.monotonic()

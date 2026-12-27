@@ -19,6 +19,7 @@ HOME = Path.home()
 FOLDER = HOME / ".local/share/wordkeep-recordings"
 HISTORY = HOME / ".local/share/voxtype/history"
 SETTINGS = HOME / ".config/voxtype"
+TROUBLE = FOLDER / "trouble"  # there while the last one could not be kept. Settings says so
 DAYS, MOST = 7, 500 * 10**6  # at 11 KB a second, about 13 hours
 
 
@@ -33,57 +34,65 @@ def wanted():
 
 
 def tidy_up(now=None):
-    """What is older than a week goes, then the oldest until the rest fits."""
-    now, room = now or time.time(), MOST
+    """What is older than a week goes, then the oldest until the rest fits. False when something could not be deleted."""
+    now, room, good = now or time.time(), MOST, True
     files = []
-    for f in FOLDER.glob("*.flac"):
+    for f in [*FOLDER.glob("*.flac"), *FOLDER.glob(".*.part")]:
         try:
             files.append((f.stat().st_mtime, f.stat().st_size, f))
         except OSError:
-            continue
+            continue  # just finished or deleted
     for at, size, f in sorted(files, reverse=True):
-        room -= size
-        if room < 0 or now - at > DAYS * 86400:
-            f.unlink(missing_ok=True)
-    for f in FOLDER.glob(".*.part"):  # the computer was switched off in the middle
-        try:
-            if now - f.stat().st_mtime > 7200:
-                f.unlink()
-        except OSError:
-            continue
+        half = f.suffix == ".part"  # after two hours the computer was switched off in the middle
+        room -= 0 if half else size
+        if now - at > 7200 if half else room < 0 or now - at > DAYS * 86400:
+            try:
+                f.unlink(missing_ok=True)
+            except OSError:
+                good = False
+    return good
+
+
+def lines():
+    """The newest dictations in the history."""
+    for f in sorted(HISTORY.glob("*.jsonl"))[-2:]:
+        for line in f.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]:
+            try:
+                yield json.loads(line)
+            except ValueError:
+                continue
 
 
 def state():
     try:
-        return (Path(os.environ["XDG_RUNTIME_DIR"]) / "voxtype/state").read_text(encoding="utf-8").strip()
+        return (Path(os.environ["XDG_RUNTIME_DIR"]) / "voxtype/state").read_text(encoding="utf-8").strip() or "idle"
     except (OSError, KeyError):
         return "off"
 
 
-def entry(start):
-    """The dictation that began just before we did, as the history has it. None while it is not there."""
-    best = None
-    for f in sorted(HISTORY.glob("*.jsonl"))[-2:]:
-        for line in f.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]:
-            try:
-                d = json.loads(line)
-                late = start - dt.datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", d["ts_start"])).timestamp()
-            except (ValueError, KeyError, TypeError):
-                continue
-            if -.2 < late < 3 and (best is None or late < best[0]):
-                best = late, d
-    return best and best[1]
+def entry(start, before=()):
+    """The dictation that began just before we did, as the history has it. None while it is not there, or when it is not clear.
+    before: the ones that were there when we began, so a quick second dictation never gets the first one's place."""
+    found = []
+    for d in lines():
+        try:
+            late = start - dt.datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", d["ts_start"])).timestamp()
+        except (ValueError, KeyError, TypeError):
+            continue
+        if d.get("id") not in before and -.2 < late < 1.5:
+            found.append(d)
+    return found[0] if len(found) == 1 else None
 
 
 def stays(d):
     return bool(d) and re.fullmatch(r"[\w-]+", str(d.get("id"))) is not None and d.get("outcome") not in ("cancelled", "no_speech", "empty")
 
 
-def find(start, patience=5):
+def find(start, before=(), patience=5):
     """Waits until the dictation is written. When the engine rests and there is still nothing, there will be nothing."""
     rest, end = None, time.time() + 900
     while time.time() < end:
-        d = entry(start)
+        d = entry(start, before)
         if d:
             return d
         rest = (rest or time.time()) if state() in ("idle", "off", "stopped") else None
@@ -97,26 +106,34 @@ def record():
     start = time.time()
     if not wanted():
         return
+    before = {d.get("id") for d in lines()}
     os.umask(0o077)
     FOLDER.mkdir(parents=True, exist_ok=True, mode=0o700)
     part = FOLDER / f".{int(start * 1000)}.part"
+    good = True
     try:
-        # an hour is the longest dictation there is
-        sound = subprocess.Popen(["timeout", "3700", "parecord", "--channels=1", "--rate=16000", "--format=s16le", "--file-format=flac", str(part)],
+        # An hour is the longest dictation there is. Without the latency it hands over the sound in big pieces, and the last one is lost.
+        sound = subprocess.Popen(["timeout", "3700", "parecord", "--latency-msec=30", "--channels=1", "--rate=16000", "--format=s16le", "--file-format=flac", str(part)],
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             while sound.poll() is None and (state() in ("recording", "streaming") or time.time() - start < .5):
                 time.sleep(.05)
+            time.sleep(.1)
         finally:
-            if sound.poll() is None:
+            good = sound.poll() is None  # it only ends when we say so
+            if good:
                 sound.terminate()
             sound.wait(5)
-        d = find(start)
-        if stays(d) and wanted():
+        d = find(start, before)
+        if good and stays(d) and wanted():
             part.rename(FOLDER / f"{d['id']}.flac")
+    except FileNotFoundError:
+        good = not wanted()  # deleted meanwhile, because somebody switched it off
+    except (OSError, subprocess.TimeoutExpired):
+        good = False
     finally:
         part.unlink(missing_ok=True)
-        tidy_up()
+        TROUBLE.unlink(missing_ok=True) if tidy_up() and good else TROUBLE.touch()
 
 
 if __name__ == "__main__":

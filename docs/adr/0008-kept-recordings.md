@@ -10,7 +10,7 @@ When a dictation comes out wrong, nobody can tell why. Was it the microphone, th
 ## What we decided
 
 - Wordkeep keeps the sound of each dictation for 7 days, at most 500 MB, the oldest going first. It is on from the start, because the recording is missed only after something went wrong. A switch in Settings turns it off and deletes what is there.
-- It stays on the computer, in a folder only the person can read. Writing it again uses models on this computer only.
+- It stays on the computer, in a folder only the person can read. Writing it again uses models on this computer only, and no online service tidies the result.
 - Voxtype runs `app/keep.py` when a recording starts. That makes a second recording from the same microphone, as FLAC, because Voxtype has no setting that keeps its own.
 - A recording stays only if its dictation arrives in the history. So nothing is kept that was cancelled, that was said into a password manager, or that was made while saving is off. Deleting a dictation deletes its sound.
 
@@ -25,4 +25,6 @@ When a dictation comes out wrong, nobody can tell why. Was it the microphone, th
 
 - The second recording starts a moment later, so the very first sound can be missing in it.
 - Somebody who already uses `output.pre_recording_command` in Voxtype keeps their command, and has no recordings here.
+- `keep.py` reads Voxtype's settings, state and history itself. Loading the app's own code for that would take too long at the start of a recording.
+- When it is not clear which dictation a recording belongs to, it is deleted.
 - Files are cleaned up at each dictation, when the app opens and when the packaged engine starts. While none of these happens, they stay longer than 7 days.

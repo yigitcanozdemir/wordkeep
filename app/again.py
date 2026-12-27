@@ -82,7 +82,8 @@ class Again(Gtk.Box):
 
     def write(self, m):
         self.round += 1
-        mine, found = self.round, []
+        mine, found, code = self.round, [], self.d.language or store.language()
+        tidied = languages.tidies(code) and languages.tidy_now() is not None  # another program of the person tidies its own way
         self.choices.set_sensitive(False)
         empty(self.answer)
         self.answer.append(label(tr("{model} is listening", model=m.title), "sub"))
@@ -104,7 +105,7 @@ class Again(Gtk.Box):
             else:
                 self.answer.append(box(button(tr("Keep this one"), lambda: self.keep(text), "btn", "solid", hexpand=True),
                                        button("", lambda: self.win.copy(text), icon="copy", tip=tr("Copy")), gap=8))
-        models.background(lambda: (found.append(models.write_again(self.d, m)), (True, ""))[1], show)
+        models.background(lambda: (found.append(models.write_again(self.d, m, tidied)), (True, ""))[1], show)
 
     def keep(self, text):
         win = self.win

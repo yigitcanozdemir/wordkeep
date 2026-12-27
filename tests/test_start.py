@@ -29,8 +29,8 @@ class FirstStart(unittest.TestCase):
         ours = f'[output]\n{keeper}\n[vad]\nmodel = "{start.models.DETECTOR}"'
         for text, state, names in (('engine = "whisper"', "idle", ["vad.enabled", "vad.backend", "vad.model", "output.notification.on_no_speech", "output.pre_recording_command"]),
                                    ("[output.notification]\non_no_speech = true", "idle", ["vad.enabled", "vad.backend", "vad.model", "output.pre_recording_command"]),
-                                   ('[output]\npre_recording_command = "python3 /old/keep.py &"\n[vad]\nmodel = "/old/silero-vad.bin"', "idle", ["vad.model", "output.pre_recording_command"]),
-                                   (ours, "idle", None), ('[output]\npre_recording_command = "mine"\n[vad]\nenabled = false', "idle", None), ('engine = "whisper"', "off", None)):
+                                   ('[output]\npre_recording_command = "python3 /old/keep.py & # wordkeep"\n[vad]\nmodel = "/old/silero-vad.bin"', "idle", ["vad.model", "output.pre_recording_command"]),
+                                   (ours, "idle", None), ('[output]\npre_recording_command = "python3 /mine/keep.py &"\n[vad]\nenabled = false', "idle", None), ('engine = "whisper"', "off", None)):
             store.CONFIG.write_text(text)
             with mock.patch.object(start.models, "_applied", return_value=(True, "")) as applied, mock.patch.object(store, "state", return_value=state), \
                     mock.patch.object(start.models, "background", lambda work, done: done(*work())):

@@ -294,7 +294,7 @@ class Window(Adw.ApplicationWindow):
         if start.needed():
             self.welcome(True)
         else:
-            models.background(lambda: (keep.tidy_up(), (True, ""))[1], lambda *_: None)
+            models.background(lambda: (keep.tidy_up(), ""), lambda ok, _why: None if ok else self.say(tr("Old recordings could not be deleted")))
             models.catch_up(lambda ok, why: None if ok else self.say(why))
 
     SETTINGS = (("Talking", "Talking", "mic"), ("Languages", "Languages", "globe"), ("Writing", "Writing||a tab of the settings", "teach"), ("Keeping", "History", "history"), ("App", "App", "look"))
@@ -868,7 +868,7 @@ class Window(Adw.ApplicationWindow):
         row("calendar", "Keep dictations for", "Only on this computer", choose(
             [(7, "7 days"), (30, "30 days"), (90, "90 days"), (0, "Ever")], h.get("retention_days", 30), put("history.retention_days")))
         row("keep", "Save new dictations", "Turn off before saying something private", switch(h.get("enabled", False), save_new))
-        row("mic", "Keep the recordings", "For 7 days, to listen or write again. Off deletes them", switch(
+        row("mic", "Keep the recordings", "The last one could not be kept" if keep.TROUBLE.exists() else "For 7 days, to listen or write again. Off deletes them", switch(
             models.keeps_recordings(c), lambda on: changing(lambda done: models.keep_recordings(on, done))))
         clear = button(tr("Delete all"), lambda: self.clear_all(clear), "btn", "bad")
         row("bin", "Everything saved so far", count(len(self.all), "dictation"), clear)

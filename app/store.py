@@ -192,15 +192,19 @@ def recording(d):
 
 
 def drop_recordings():
-    for f in keep.FOLDER.glob("*.flac"):
+    """Also one that is being made: without its file it cannot be kept."""
+    for f in [*keep.FOLDER.glob("*.flac"), *keep.FOLDER.glob(".*.part")]:
         f.unlink(missing_ok=True)
 
 
 def forget(d, done):
     """Deletes a dictation and its sound; done(ok) comes back on the interface thread."""
     def deleted(ok, _out):
-        if ok:
-            (keep.FOLDER / f"{d.id}.flac").unlink(missing_ok=True)
+        try:
+            if ok:
+                (keep.FOLDER / f"{d.id}.flac").unlink(missing_ok=True)
+        except OSError:
+            ok = False
         done(ok)
     run([VOXTYPE, "history", "delete", d.id], deleted)
 

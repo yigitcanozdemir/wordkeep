@@ -246,19 +246,22 @@ def transcribe(sound, engine, patience=60):
     return re.split(r"\n\s*\n", out.strip())[-1].strip()
 
 
-def write_again(d, m):
-    """What another model on this computer makes of a kept recording, tidied like every dictation."""
+def write_again(d, m, tidied):
+    """What another model on this computer makes of a kept recording. Nothing leaves the computer here, so an online service does not tidy it."""
     sound, code = store.recording(d), d.language or store.language()
     if not sound:
         raise RuntimeError(tr("The recording is not there any more"))
     words = [*(["--whisper-mode", "local"] if m.engine == "whisper" else []), "--engine", m.engine, "--model", m.name, *([] if m.engine == "parakeet" else ["--language", code])]
     with tempfile.TemporaryDirectory(prefix="wordkeep-", dir=store.RUN if store.RUN.is_dir() else None) as folder:
         plain = Path(folder) / "again.wav"
-        sounds.to_wav(sound, plain)
+        try:
+            sounds.to_wav(sound, plain)
+        except OSError:
+            raise RuntimeError(tr("The recording could not be read")) from None
         text = transcribe(plain, words, 300)
-    if text:
-        ok, tidied, _err = _run([os.path.expanduser(store.CLEANUP), *([] if code == "en" else ["--language", code])], text)
-        text = tidied.strip() if ok and tidied.strip() else text  # never less than what was heard
+    if text and tidied and tidy()["kind"] != "online":
+        ok, better, _err = _run([os.path.expanduser(store.CLEANUP), *([] if code == "en" else ["--language", code])], text)
+        text = better.strip() if ok and better.strip() else text  # never less than what was heard
     return text
 
 
@@ -302,7 +305,7 @@ DETECTOR = Path(__file__).resolve().with_name("silero-vad.bin")
 
 
 # Runs beside every recording and must not hold it up, so the shell does not wait for it.
-KEEPER = f"python3 {shlex.quote(str(Path(__file__).resolve().with_name('keep.py')))} &"
+KEEPER = f"python3 {shlex.quote(str(Path(__file__).resolve().with_name('keep.py')))} & # wordkeep"
 
 
 def _keeper(c):
@@ -310,7 +313,7 @@ def _keeper(c):
     now = c.get("output", {}).get("pre_recording_command")
     if not now:
         return None
-    return "ours" if now == KEEPER else "old" if re.fullmatch(r"python3 .*/keep\.py'? &", now) else "other"
+    return "ours" if now == KEEPER else "old" if now.endswith("& # wordkeep") else "other"
 
 
 def catch_up(done):

@@ -79,7 +79,7 @@ class Recording:
         source = store.microphone()
         env = {**os.environ, **({"PULSE_SOURCE": source} if source else {})}
         try:
-            self.proc = subprocess.Popen(["timeout", "60", "parecord", "--channels=1", "--rate=16000", "--format=s16le", "--file-format=wav", path], env=env,
+            self.proc = subprocess.Popen(["timeout", "60", "parecord", "--latency-msec=30", "--channels=1", "--rate=16000", "--format=s16le", "--file-format=wav", path], env=env,
                                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             self.path.unlink(missing_ok=True)
