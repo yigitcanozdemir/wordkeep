@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.yigitcanozdemir.Wordkeep</id>
+  <name>Wordkeep</name>
+  <summary>Dictation that keeps your words</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.yigitcanozdemir"><name>Yiğit Can Özdemir</name></developer>
+  <description>
+    <p>Press a shortcut, talk, and your words land where your cursor is. Wordkeep drops "um" and fixes the names you use. It never rewords you, and it runs on your own computer.</p>
+  </description>
+  <launchable type="desktop-id">io.github.yigitcanozdemir.Wordkeep.desktop</launchable>
+  <url type="homepage">https://github.com/yigitcanozdemir/wordkeep</url>
+  <url type="bugtracker">https://github.com/yigitcanozdemir/wordkeep/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>

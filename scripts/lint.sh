@@ -4,6 +4,6 @@
 set -eu
 cd "$(dirname "$0")/.."
 ruff check --no-cache .
-shellcheck scripts/*.sh
+shellcheck scripts/*.sh packaging/*.sh packaging/deb/postinst
 zizmor --offline --quiet .github
 echo "No mistakes found."

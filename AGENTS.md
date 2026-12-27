@@ -18,6 +18,7 @@ Wordkeep is a dictation app for Linux: a GTK window, a GNOME Shell overlay and a
 scripts/check.sh          # compile, tests, private-data scan; run before every commit
 scripts/lint.sh           # Python, shell and workflow mistakes; CI runs it, its header says how to get the tools
 scripts/shots.sh <dir>    # the real app and overlay in a hidden desktop, with made-up data
+packaging/build-deb.sh    # dist/wordkeep_<version>_amd64.deb; test-install.sh beside it tries it on a clean system in a container
 scripts/engine.py         # a second Voxtype and a virtual microphone: everything we need from the engine
 ```
 
