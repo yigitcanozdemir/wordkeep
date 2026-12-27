@@ -37,6 +37,7 @@ class Local:
         self.engine, self.name, self.title, self.about, self.size = engine, name, title, about, size
         self.logo, self.speaks = logo, frozenset(speaks.split())
         self.file = MODELS / (f"ggml-{name}.bin" if engine == "whisper" else name)
+        self.part = self.file.with_name(f".{self.file.name}.part")
 
     @property
     def installed(self):
@@ -81,6 +82,14 @@ ONLINE = [
     Online("xai", "xAI", None, "Grok speech to text"),
     Online("custom", "Your own server", "", "OpenAI format"),
 ]
+
+
+def begun(m):
+    """How much of it a stopped download left behind. The next one goes on from there."""
+    try:
+        return 0 if m.installed or m.name in Download.active else m.part.stat().st_size
+    except OSError:
+        return 0
 
 
 def size(n):
@@ -222,6 +231,15 @@ def _reason(text):
     return lines[-1][:140]
 
 
+def transcribe(sound, engine):
+    """What the speech model writes for a sound file. engine: store.engine_words() of the language it is in."""
+    ok, out, err = _run([store.VOXTYPE, "-q", *engine, "transcribe", str(sound)])
+    if not ok:
+        raise RuntimeError(_reason(err) if err.strip() else tr("The speech model did not answer"))
+    # The command says what it does first; the text follows after an empty line.
+    return re.split(r"\n\s*\n", out.strip())[-1].strip()
+
+
 def background(work, done):
     def go():
         try:
@@ -312,6 +330,8 @@ def safe_address(address):
         host = u.hostname or ""
     except ValueError:
         return False
+    if u.username or u.password or u.query or u.fragment:
+        return False  # the address stands in the settings, where a key must never be
     if u.scheme == "https":
         return bool(host)
     if u.scheme != "http":
@@ -350,7 +370,11 @@ def use_online(o, key, model, address, done):
             ok, _out, err = _run([store.VOXTYPE, "keys", "set", o.id], key)
             if not ok:
                 return False, _reason(err)
-        ok, message = _apply(online_changes(o, model, address, has_key(o) and mine), True)
+        try:
+            ok, message = _apply(online_changes(o, model, address, has_key(o) and mine), True)
+        except Exception as e:
+            ok, message = False, str(e)[:140]
+        message = message.replace(key, "…") if key else message
         if not ok and key:
             if old is None:
                 _run([store.VOXTYPE, "keys", "remove", o.id])
@@ -422,7 +446,8 @@ class Download:
 def remove(m):
     if current()[1] is m:
         return False
-    m.file.unlink(missing_ok=True)
+    for f in (m.file, m.part):
+        f.unlink(missing_ok=True)
     return True
 
 
@@ -430,7 +455,7 @@ def remove(m):
 
 def tidy():
     """{'kind': 'rules'|'own'|'ollama'|'online', 'model': …, 'service': …}"""
-    return store.prefs().get("cleanup") or {"kind": "ollama", "model": "qwen3.5:4b"}
+    return store.prefs().get("cleanup") or {"kind": "rules"}
 
 
 def judges(code=None):
@@ -440,12 +465,25 @@ def judges(code=None):
 
 
 def ollama_models():
+    """Those on this computer. Ollama also lists models that run at its own company."""
     try:
-        with urllib.request.urlopen(OLLAMA + "/api/tags", timeout=2) as r:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(OLLAMA + "/api/tags", timeout=2) as r:
             found = json.load(r)["models"]
     except (OSError, ValueError, KeyError):
         return []
-    return sorted(((m["name"], m.get("size", 0)) for m in found if "completion" in m.get("capabilities", ["completion"])), key=lambda x: x[1])
+    return sorted(((m["name"], m.get("size", 0)) for m in found if not (m.get("remote_host") or m["name"].endswith("cloud")) and "completion" in m.get("capabilities", ["completion"])), key=lambda x: x[1])
+
+
+def let_go(before):
+    """Takes the Ollama model used until now out of the memory. The clean-up asks Ollama to keep it there for good."""
+    now = tidy()
+    if before["kind"] != "ollama" or (now["kind"], now.get("model")) == ("ollama", before["model"]):
+        return
+    req = urllib.request.Request(OLLAMA + "/api/generate", json.dumps({"model": before["model"], "keep_alive": 0}).encode(), {"Content-Type": "application/json"})
+    try:
+        urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=10).close()
+    except OSError:
+        pass  # it is not running, so it holds nothing
 
 
 class Stay(urllib.request.HTTPRedirectHandler):
@@ -465,12 +503,12 @@ def use_tidy_online(o, key, model, choose, done):
             with urllib.request.build_opener(Stay).open(req, timeout=30) as r:
                 json.load(r)["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as e:
-            return False, _reason(f"{e.code} {e.read(2000).decode(errors='replace')}")
+            return False, _reason(f"{e.code} {e.read(2000).decode(errors='replace')}").replace(secret, "…")
         except (OSError, ValueError, KeyError, IndexError):
             return False, tr("It could not be reached")
         if key:
             ok, _out, err = _run([store.VOXTYPE, "keys", "set", o.id], key)
             if not ok:
                 return False, _reason(err)
-        return choose({"kind": "online", "service": o.id, "url": o.api, "model": model})
+        return choose({"kind": "online", "service": o.id, "model": model})
     background(work, done)

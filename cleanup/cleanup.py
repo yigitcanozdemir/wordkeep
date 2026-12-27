@@ -21,6 +21,11 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 if not os.path.exists(os.path.join(HERE, "terms.txt")):  # installed for everyone: the names are in the person's own folder
     HERE = os.path.expanduser("~/.config/voxtype")
 URL = "http://127.0.0.1:11434/api/chat"
+# Where each service is. Written here and not in the settings, so that a changed settings file cannot send a key elsewhere.
+SERVICES = {"groq": "https://api.groq.com/openai/v1", "openai": "https://api.openai.com/v1", "mistral": "https://api.mistral.ai/v1",
+            "together": "https://api.together.ai/v1"}
+# What the model may add, drop or move. Everything else in a word belongs to the word: 50%, C++, #1.
+LIGHT = set(".,!?;:…'\"’‘“”„«»()[]-–—‐‑¿¡。，、？！")
 
 
 def language():
@@ -95,8 +100,26 @@ def lower(text):
     return text.lower()
 
 
+def signs(word):
+    return "".join(x for x in unicodedata.normalize("NFC", lower(word)) if x not in LIGHT)
+
+
 def norm(word):
-    return "".join(x for x in unicodedata.normalize("NFC", lower(word)) if x == "_" or x.isalnum() or mark(x))
+    """What is compared: letters and digits, or the sign itself when a word is nothing else, as in "50 %"."""
+    return "".join(x for x in unicodedata.normalize("NFC", lower(word)) if x == "_" or x.isalnum() or mark(x)) or signs(word)
+
+
+def number(word):
+    """The word with everything inside and before a number: 1.5 is not 15, and -50 is not 50."""
+    return lower(word).lstrip("'\"’‘“”„«([").rstrip("".join(LIGHT))
+
+
+def same(old, new):
+    """The same word, apart from capitals and the light signs around it."""
+    if signs(old) != signs(new) or any(x.isdigit() for x in old) and number(old) != number(new):
+        return False
+    inside = [bool(re.search(r"\w['’]\w", w)) for w in (old, new)]
+    return inside[0] == inside[1] or norm(old) not in ORDINARY  # "were" and "we're" are two words
 
 
 def ordinary(names=False):
@@ -117,12 +140,14 @@ def squash(words):
 
 
 def choice():
-    """What the person chose in the app: {'kind': 'rules'|'ollama'|'online', 'model', 'url', 'service'}."""
+    """What the person chose in the app: {'kind': 'rules'|'own'|'ollama'|'online', 'model', 'service'}.
+    Without a choice it is the rules: names and text go to no other program that nobody picked."""
     try:
         with open(os.path.join(HERE, "app.json"), encoding="utf-8") as f:
-            return json.load(f).get("cleanup") or {}
-    except (OSError, ValueError, AttributeError):
-        return {}
+            made = json.load(f)["cleanup"]
+            return made if made["kind"] in ("own", "ollama", "online") else {"kind": "rules"}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"kind": "rules"}
 
 
 CHOICE = choice()
@@ -132,9 +157,22 @@ def ask(text, terms, timeout=8):
     """Any failure here is caught by the caller, which then keeps the person's own words."""
     if CHOICE.get("kind") == "rules":
         return drop_fillers(text)
+    if CHOICE.get("kind") == "online":
+        terms = nearby(text, terms)
     prompt = PROMPT.format(terms=", ".join(terms)) + (f"\nThe text is in the language with the code {LANGUAGE}. Answer in it." if LANGUAGE != "en" else "")
     messages = [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
     return chat(messages, len(text.split()) * 3 + 60, timeout)
+
+
+def nearby(text, terms):
+    """The names a sentence may hold. A service gets only these: merge() would refuse all others anyway."""
+    words = [norm(w) for w in text.split()]
+
+    def close(term):
+        name, most = squash(term.split()), len(term.split()) + 1
+        return any(difflib.SequenceMatcher(None, name, "".join(words[i:i + n])).ratio() >= .6
+                   for n in range(1, most + 1) for i in range(len(words) - n + 1))
+    return [t for t in terms if close(t)]
 
 
 class Stay(urllib.request.HTTPRedirectHandler):
@@ -168,18 +206,19 @@ def chat(messages, most, timeout):
     """The answer of the chosen model, at most so many tokens long."""
     if CHOICE.get("kind") == "own":
         return chat_own(messages, most, timeout)
-    headers = {"Content-Type": "application/json", "User-Agent": "Wordkeep"}
+    headers, around = {"Content-Type": "application/json", "User-Agent": "Wordkeep"}, []
     if CHOICE.get("kind") == "online":
         with open(os.path.join(HERE, "keys", os.path.basename(CHOICE["service"])), encoding="utf-8") as f:
             headers["Authorization"] = "Bearer " + f.read().strip()
-        url, body = CHOICE["url"] + "/chat/completions", {"model": CHOICE["model"], "messages": messages}
+        url, body = SERVICES[CHOICE["service"]] + "/chat/completions", {"model": CHOICE["model"], "messages": messages}
     else:
+        around = [urllib.request.ProxyHandler({})]  # it is on this computer, so never through a proxy
         url, body = URL, {
-            "model": CHOICE.get("model", "qwen3.5:4b"), "stream": False, "think": False, "keep_alive": -1,
+            "model": CHOICE["model"], "stream": False, "think": False, "keep_alive": -1,
             "options": {"temperature": 0, "num_ctx": 4096, "num_predict": most}, "messages": messages,
         }
     req = urllib.request.Request(url, json.dumps(body).encode(), headers)
-    with urllib.request.build_opener(Stay).open(req, timeout=timeout) as r:
+    with urllib.request.build_opener(Stay, *around).open(req, timeout=timeout) as r:
         d = json.load(r)
     return (d["choices"][0]["message"] if "choices" in d else d["message"])["content"].strip()
 
@@ -198,7 +237,7 @@ def is_term(new, old, names, leave=()):
     a, b = squash(new), squash(old)
     if a == b:  # only commas and hyphens moved, or it is a name: "now here" is not "nowhere"
         apart = lambda words: [n for w in words for n in map(norm, re.split(r"[-‐‑]", w)) if n]  # noqa: E731
-        return a in names or apart(new) == apart(old)
+        return a in names or apart(new) == apart(old) and same("".join(old), "".join(new)) and not any(x.isdigit() for x in a)
     if b in leave or LANGUAGE != "en":  # what sounds alike was only ever measured for English
         return False
     if a not in names or len(b) < 3:
@@ -215,8 +254,8 @@ def droppable(words, before, after):
     """Fillers, or a run said twice in a row ("we put we put")."""
     n = [norm(w) for w in words]
     rest = [w for w in n if w and w not in FILLERS]
-    if not rest:
-        return True
+    if not rest:  # a dash before a number is a minus
+        return not (words[-1] in ("-", "–") and after and after[0][:1].isdigit())
     if set(rest) <= EMPHASIS or LANGUAGE != "en":  # "yavaş yavaş" is meant
         return False
     k = len(rest)
@@ -224,13 +263,15 @@ def droppable(words, before, after):
 
 
 def merge(said, tidy, names, leave=()):
+    # Signs nobody can see, which could turn the text around, are only kept when they were there.
+    tidy = "".join(x for x in tidy if x.isspace() or x in said or unicodedata.category(x)[0] != "C")
     a, b = said.split(), tidy.split()
     out = []
     match = difflib.SequenceMatcher(None, [norm(w) for w in a], [norm(w) for w in b], autojunk=False)
     for op, i1, i2, j1, j2 in match.get_opcodes():
         old, new = a[i1:i2], b[j1:j2]
         if op == "equal":
-            out += new
+            out += [n if same(o, n) or norm(n) in names else o for o, n in zip(old, new)]
         elif op == "delete":
             out += [] if droppable(old, a[:i1], a[i2:]) else old
         elif op == "replace":
@@ -328,7 +369,7 @@ def makes_sense(heard, name, about, said, named, until):
         if left < .2:
             return False
         asked = question.format(heard=heard, name=name, about=about, said=said, named=named)
-        if not chat([{"role": "user", "content": asked}], 4, min(3, left)).upper().startswith(yes):
+        if not re.match(rf"\W*{yes}\b", chat([{"role": "user", "content": asked}], 4, min(3, left)).upper()):
             return False
     return True
 
@@ -374,7 +415,7 @@ def chunks(text):
 
 def main():
     if "--warm" in sys.argv:
-        if CHOICE.get("kind") in (None, "ollama", "own"):  # only a local model has to be loaded
+        if CHOICE["kind"] in ("ollama", "own"):  # only a local model has to be loaded
             ask("Hello.", load_terms()[0], timeout=120)
         return
     said = sys.stdin.read().strip()
@@ -390,11 +431,11 @@ def main():
                 left = deadline - time.monotonic()
                 done.append(merge(part, ask(part, terms, timeout=min(8, left)), names, leave) if left > 0.5 else part)
             except Exception as e:  # keep the words, whatever went wrong
-                print(f"clean-up skipped: {e}", file=sys.stderr)
+                print(f"clean-up skipped: {type(e).__name__}", file=sys.stderr)  # its message may hold a key or the text
                 done.append(part)
         print(" ".join(done))
     except Exception as e:
-        print(f"clean-up skipped: {e}", file=sys.stderr)
+        print(f"clean-up skipped: {type(e).__name__}", file=sys.stderr)
         print(said)
 
 

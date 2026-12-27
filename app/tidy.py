@@ -42,6 +42,7 @@ class Model(File):
         super().__init__(f"https://huggingface.co/{repo}/resolve/{version}/{name}", size, sha256)
         self.title, self.about, self.logo, self.judges, self.name = title, about, logo, judges.split(), name
         self.file = DATA / "models" / name
+        self.part = self.file.with_name(name + ".part")
 
     @property
     def installed(self):
@@ -167,7 +168,8 @@ class Download:
 def remove(m):
     if models.tidy().get("model") == m.name:
         return False
-    m.file.unlink(missing_ok=True)
+    for f in (m.file, m.part):
+        f.unlink(missing_ok=True)
     return True
 
 
@@ -244,6 +246,7 @@ def use(m, done):
         before = models.tidy()
         if start(m):
             store.set_pref("cleanup", {"kind": "own", "model": m.name, "judges": m.judges})
+            models.let_go(before)
             return True, ""
         old = model(before.get("model")) if before["kind"] == "own" else None
         if old:
@@ -256,7 +259,9 @@ def use(m, done):
 
 def choose(choice):
     """Rules, Ollama or a service: our own model is not needed any more and frees its memory."""
+    before = models.tidy()
     store.set_pref("cleanup", choice)
+    models.let_go(before)
     if UNIT.exists():
         stop()
     return True, ""

@@ -90,6 +90,10 @@ def window():
     if os.environ.get("GPU"):  # how another card looks
         pc = models.computer()
         models.computer = lambda: {**pc, "gpu": os.environ["GPU"]}
+    half = models.LOCAL[3].part  # a download that was stopped
+    half.parent.mkdir(parents=True, exist_ok=True)
+    with open(half, "wb") as f:
+        f.truncate(900 * 10**6)
     app = wordkeep.App()
 
     def live():

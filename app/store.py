@@ -8,6 +8,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import tempfile
 import threading
 import tomllib
 import unicodedata
@@ -60,11 +61,17 @@ def run(args, done=None):
 
 
 def write(path, text):
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    if path.exists():
-        os.chmod(tmp, path.stat().st_mode & 0o777)
-    os.replace(tmp, path)
+    """All or nothing. A new file is private, and one that was there keeps its permissions."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with open(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        if path.exists():
+            os.chmod(tmp, path.stat().st_mode & 0o777)
+        os.replace(tmp, path)
+    except OSError:
+        os.unlink(tmp)
+        raise
 
 
 def lower(text, code=None):
@@ -168,7 +175,8 @@ def talk(action):
 def engine_words():
     """What `voxtype transcribe` needs to use the model of the language that is on: it knows no profiles."""
     p = config().get("profiles", {}).get(profile(language()), {}) if language() != pair()[0] else {}
-    return [w for key in ("engine", "model", "language") if p.get(key) for w in (f"--{key}", p[key])]
+    here = ["--whisper-mode", "local"] if p.get("engine") == "whisper" else []  # or it goes where the first language's Whisper is
+    return here + [w for key in ("engine", "model", "language") if p.get(key) for w in (f"--{key}", p[key])]
 
 
 def set_languages(codes, now):

@@ -103,6 +103,13 @@ class Tidying(Base):
         self.assertEqual(languages.online(c), (True, True))
 
 
+class Reading(Base):
+    def test_a_local_second_language_never_goes_where_the_first_one_goes(self):
+        store.set_languages(["en", "tr"], "tr")
+        with mock.patch.object(store, "config", return_value={"whisper": {"mode": "remote"}, "profiles": {"wordkeep-tr": {"engine": "whisper", "model": "small", "language": "tr"}}}):
+            self.assertEqual(store.engine_words()[:2], ["--whisper-mode", "local"])
+
+
 class Swapping(Base):
     def test_the_keys_follow_the_language(self):
         self.assertEqual(store.talk("toggle"), ["record", "toggle"])
