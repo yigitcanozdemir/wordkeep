@@ -5,6 +5,7 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _home = tempfile.TemporaryDirectory()
 os.environ["HOME"] = _home.name
@@ -35,6 +36,14 @@ class FirstStart(unittest.TestCase):
         self.assertEqual(tomllib.loads(store.CONFIG.read_text()), {"engine": "whisper"})
         self.assertEqual(store.names(), {"Maya": ["my a"]})
         self.assertEqual(store.prefs(), {"cleanup": {"kind": "ollama", "model": "x"}, "look": "black"})
+
+
+    def test_when_the_engine_does_not_start_the_next_start_asks_again(self):
+        for ok in (True, False):
+            start.write_settings("cohere", "a-model.gguf")
+            with mock.patch.object(start.models, "start_engine", return_value=(ok, "")), mock.patch.object(start.models, "background", lambda work, done: done(*work())):
+                start.switch_on(lambda *_: None)
+            self.assertEqual(store.CONFIG.exists(), ok)
 
 
 class WhichEngine(unittest.TestCase):

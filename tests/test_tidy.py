@@ -6,6 +6,7 @@ import os
 import socketserver
 import sys
 import tempfile
+import time
 import threading
 import unittest
 from pathlib import Path
@@ -120,6 +121,24 @@ class Talking(unittest.TestCase):
                 server.shutdown()
         self.assertEqual(asked[0]["messages"][-1]["content"], "so um I agree")
         self.assertFalse(asked[0]["chat_template_kwargs"]["enable_thinking"])
+
+
+class Engine(unittest.TestCase):
+    def test_two_models_at_once_get_the_engine_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            program, seen = Path(d) / "llama-server", []
+
+            def install(*_):
+                seen.append(1)
+                time.sleep(.05)
+                program.touch()
+            with mock.patch.object(tidy, "PROGRAM", program), mock.patch.object(tidy, "_install_engine", install):
+                both = [threading.Thread(target=tidy.install_engine, args=(None, None)) for _ in range(2)]
+                for t in both:
+                    t.start()
+                for t in both:
+                    t.join()
+            self.assertEqual(len(seen), 1)
 
 
 if __name__ == "__main__":

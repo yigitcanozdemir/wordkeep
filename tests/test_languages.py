@@ -128,6 +128,12 @@ class Swapping(Base):
             self.assertTrue(store.swap())
         self.assertEqual(store.language(), "en")
 
+    def test_a_desktop_that_refuses_keeps_the_language(self):
+        store.set_languages(["en", "tr"], "en")
+        with mock.patch.object(store, "state", return_value="idle"), mock.patch.object(store, "_point_shortcut", return_value=False):
+            self.assertFalse(store.swap())
+        self.assertEqual(store.language(), "en")
+
     def test_not_in_the_middle_of_a_dictation(self):
         store.set_languages(["en", "tr"], "en")
         with mock.patch.object(store, "state", return_value="recording"):

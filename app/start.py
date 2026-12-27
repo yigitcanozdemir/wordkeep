@@ -1,4 +1,5 @@
 """The first start on a new computer: settings, names file, shortcut, bar and service. It only adds what is missing."""
+import models
 import store
 
 KEYS = "<Control>space"  # one hand, easy to remember. Super+Space already changes the keyboard language in GNOME
@@ -90,5 +91,10 @@ def show_bar():
 
 
 def switch_on(done):
-    """Starts the engine now and at every login."""
-    store.run(["systemctl", "--user", "enable", "--now", store.SERVICE], done)
+    """Starts the engine now and at every login. When it does not start, the settings go again, so the next start asks once more."""
+    def work():
+        ok, why = models.start_engine()
+        if not ok:
+            store.CONFIG.unlink(missing_ok=True)
+        return ok, why
+    models.background(work, done)

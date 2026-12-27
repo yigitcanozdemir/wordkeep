@@ -19,6 +19,11 @@ def chosen():
     return code if code in LANGUAGES else None
 
 
+def computer():
+    """The language of the computer, also when the app has no texts in it."""
+    return _computer
+
+
 def language():
     return chosen() or (_computer if _computer in LANGUAGES else "en")
 
