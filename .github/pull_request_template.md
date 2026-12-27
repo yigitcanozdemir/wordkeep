@@ -2,7 +2,7 @@
 
 ## How I checked it
 
-- [ ] `python3 -m unittest discover -s tests` passes
+- [ ] `scripts/check.sh` passes
 - [ ] The clean-up still never rewords anyone (a new test if I touched it)
-- [ ] Screenshots in both looks, with made-up text (if the interface changed)
+- [ ] I looked at the pictures from `scripts/shots.sh` and added the ones that changed (if the interface changed)
 - [ ] No private dictations, names or paths

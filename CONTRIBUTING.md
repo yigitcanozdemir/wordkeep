@@ -23,13 +23,14 @@ A change that breaks one of these will not be merged:
 ## Run it and test it
 
 ```sh
-python3 app/wordkeep.py
-python3 -m unittest discover -s tests
+python3 app/wordkeep.py       # the app, with your own history
+scripts/check.sh              # everything that must pass
+scripts/shots.sh /tmp/shots   # pictures of every page, in a hidden desktop with made-up data
 ```
 
 The tests use a throwaway home folder and need no model. Some need the word list at `/usr/share/dict/words` (`wamerican` on Ubuntu).
 
-A change to the clean-up needs a test with the sentence that went wrong. A change to the interface needs a screenshot in both looks, with made-up text, and a check in a narrow window.
+A change to the clean-up needs a test with the sentence that went wrong. A change to the interface needs pictures from `scripts/shots.sh`.
 
 ## Code
 
@@ -37,6 +38,12 @@ A change to the clean-up needs a test with the sentence that went wrong. A chang
 - Reading and changing files or settings belongs in `app/store.py`. Drawing belongs in `app/draw.py`.
 - Comments say why, not what.
 - Words in the app are short and plain. Colours, type and shapes follow [docs/brand.md](docs/brand.md).
+
+## Working with a coding agent
+
+Welcome, and [AGENTS.md](AGENTS.md) is written for it. Codex, Claude Code and most others find it by themselves. You are the author of what you send: read it, run it, and be able to explain it. Leave out "Generated with" lines and assistant trailers.
+
+Big or costly decisions get a short record in [docs/adr/](docs/adr/) before the code.
 
 ## Commits and pull requests
 

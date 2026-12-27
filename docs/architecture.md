@@ -21,6 +21,7 @@
 | `app/draw.py` | Icons, the live voice line, the strip of a day |
 | `overlay/` | The bar over other apps. A GNOME Shell extension, because GNOME gives ordinary windows no way to stay on top without being managed like a window |
 | `cleanup/cleanup.py` | Voxtype runs it on every dictation: text in, text out |
+| `scripts/` | `check.sh` runs every check, `shots.sh` takes pictures in a hidden desktop |
 
 ## Voxtype is the engine, unchanged
 

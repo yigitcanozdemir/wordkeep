@@ -95,13 +95,7 @@ Then switch on "Tidy what I say" in Settings.
 
 ## What comes next
 
-- [ ] Choose and download speech models in the app, with a suggestion for your computer
-- [ ] Choose the clean-up model, without needing Ollama
-- [ ] Update from inside the app
-- [ ] Listen to a dictation again
-- [ ] A first-start guide, and a package for Ubuntu
-- [ ] Fedora, Arch, KDE and Hyprland, then macOS
-- [ ] Clean-up in languages other than English
+Choosing and downloading models in the app, updates with one click, listening to a dictation again, and a first start that learns your names by hearing you say them. Then a package for Ubuntu, and other systems after it. The whole list is in the [roadmap](docs/roadmap.md).
 
 ## Contribute
 
