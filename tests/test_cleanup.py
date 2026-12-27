@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import time
+import subprocess
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -176,6 +177,15 @@ class Sense(unittest.TestCase):
         said = "mow the post grass today"
         self.assertEqual(c.merge(said, "Mow the Postgres today", {"postgres"}, {"postgrass"}), "Mow the post grass today")
 
+
+
+class NoNamesYet(unittest.TestCase):
+    def test_it_tidies_without_a_file_of_names(self):
+        """Beside a Voxtype of the person's own nobody has made that file."""
+        with tempfile.TemporaryDirectory() as home:
+            r = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / "cleanup/cleanup.py")], input="So um I asked them to fix the the tests",
+                               capture_output=True, text=True, env={**os.environ, "HOME": home}, timeout=30)
+        self.assertEqual(r.stdout.strip(), "So I asked them to fix the tests")
 
 if __name__ == "__main__":
     unittest.main()
