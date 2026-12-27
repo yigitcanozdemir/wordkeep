@@ -67,6 +67,7 @@ def shot(what):
 def window():
     """Walks through the pages, then ends."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+    import learn
     import store
     import wordkeep
     from gi.repository import GLib
@@ -98,6 +99,23 @@ def window():
         app.win.popover.popdown()
         app.win.teach(app.win.word_buttons["Postgres"], app.win.all[0], "post grass", "Postgres")
 
+    def read_form():
+        app.win.popover.popdown()
+        app.win.read_aloud("Hetzner", "Siobhan", "Nguyen")
+
+    def reading():
+        class Quiet:  # no microphone in a hidden desktop
+            level = staticmethod(lambda: random.random() ** 3 * .5)
+            drop = staticmethod(lambda: None)
+        learn.Recording = Quiet
+        app.win.read_page.begin()
+
+    def read_end():
+        page = app.win.read_page
+        page.stop()
+        page.forms = {"Hetzner": ["", ""], "Siobhan": ["shivon", "shavon"], "Nguyen": ["wind"]}
+        page.show_result()
+
     def key_form():
         import models
         app.win.models_page.online_form(app.win.models_page.tabs, models.ONLINE[0])
@@ -105,7 +123,7 @@ def window():
         app.win.popover and app.win.popover.popdown()
         tabs.choose(key)
     pages, sets = app_models, app_settings
-    steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("name", name_form), ("teach", teach_form), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
+    steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
              ("models-online", lambda: tab(pages(), "online")), ("key", key_form), ("models-tidy", lambda: tab(pages(), "tidy")),
              ("settings", lambda: app.win.go("settings")), ("settings-writing", lambda: tab(sets(), "Writing")),
              ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("listening", live)]

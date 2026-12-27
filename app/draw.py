@@ -267,7 +267,7 @@ class Tabs(Gtk.Box):
 
     def tell(self):
         for k, b in zip(self.keys, self.buttons):
-            b.update_state([Gtk.AccessibleState.SELECTED], [k == self.key])
+            b.update_state([Gtk.AccessibleState.SELECTED], [int(k == self.key)])
 
     def choose(self, key):
         if key == self.key:

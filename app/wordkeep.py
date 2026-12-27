@@ -16,6 +16,7 @@ import store  # noqa: E402
 import models  # noqa: E402
 from draw import DayStrip, Icon, Logo, Mark, Tabs, Voice  # noqa: E402
 from models_page import ModelsPage  # noqa: E402
+from read_page import ReadPage  # noqa: E402
 from parts import Words, box, button, empty, esc, info, label  # noqa: E402
 
 PAGE = 60
@@ -242,6 +243,8 @@ class Window(Adw.ApplicationWindow):
         self.stack.add_named(self.settings_scroll, "settings")
         self.models_page = ModelsPage(self)
         self.stack.add_named(self.scroll(self.models_page), "models")
+        self.read_page = ReadPage(self)
+        self.stack.add_named(self.scroll(self.read_page), "read")
         self.small_nav = box(*(self.nav_button(k, t, i, short=True) for k, t, i in self.PAGES), gap=4, visible=False)
         bar = box(self.small_nav, box(hexpand=True), Gtk.WindowControls(side=Gtk.PackType.END), margin_start=12, margin_end=10, margin_top=8)
         sheet = box(Gtk.WindowHandle(child=bar), self.stack, vertical=True, hexpand=True, overflow=Gtk.Overflow.HIDDEN, classes=("sheet",))
@@ -331,7 +334,7 @@ class Window(Adw.ApplicationWindow):
         page = self.stack.get_visible_child_name()
         for key, buttons in self.nav.items():
             for b in buttons:
-                (b.add_css_class if key == page and not (key == "history" and self.day) else b.remove_css_class)("here")
+                (b.add_css_class if key == ("names" if page == "read" else page) and not (key == "history" and self.day) else b.remove_css_class)("here")
         child = self.days.get_first_child()
         while child:
             (child.add_css_class if page == "history" and self.day == child.day else child.remove_css_class)("here")
@@ -607,10 +610,15 @@ class Window(Adw.ApplicationWindow):
                                                max_children_per_line=3, column_spacing=8, row_spacing=2) for _ in range(2))
         self.taught_title, self.plain_title = label("Often misheard", "h2", margin_top=34, margin_bottom=8), \
             label("Just names", "h2", margin_top=30, margin_bottom=8)
-        page = box(box(self.names_title, info("Anything that sounds close to one of these is written this way. To teach another, select the wrong word in History."), gap=8), box(self.new_name, self.new_heard, add, gap=10, margin_top=26),
+        page = box(box(self.names_title, info("Anything that sounds close to one of these is written this way. To teach another, select the wrong word in History."), gap=8, hexpand=True), box(self.new_name, self.new_heard, add, gap=10, margin_top=26),
+                   box(button("Read them aloud", self.read_aloud, "btn", icon="mic", tip="Wordkeep learns how your names sound in your voice"), margin_top=10),
                    self.taught_title, self.taught, self.plain_title, self.plain, vertical=True)
         self.fill_names()
         return self.scroll(page)
+
+    def read_aloud(self, *names):
+        self.go("read")
+        self.read_page.open(names)
 
     def names_changed(self):
         self.known = store.names()
@@ -674,7 +682,8 @@ class Window(Adw.ApplicationWindow):
             self.say(f"{name} removed", undo=lambda: (store.save_name(name, heard, what=was, fit=fitted), self.names_changed()))
         words = Words(self.known[name], add_field, save)
         form = box(label("Name", "sub", "small"), name_field, *((label("What it is", "sub", "small", margin_top=8), what_field) if fit else ()), label("Heard as", "sub", "small", margin_top=8), words,
-                   box(button("Save", save, "btn", "solid", hexpand=True), button("Remove", remove, "btn", "bad"), gap=8, margin_top=12),
+                   box(button("Save", save, "btn", "solid", hexpand=True), button("", lambda: (p.popdown(), self.read_aloud(name)), "btn", icon="mic", tip=f"Read {name} aloud"),
+                       button("Remove", remove, "btn", "bad"), gap=8, margin_top=12),
                    vertical=True, gap=5, classes=("form",), width_request=340)
         p = self.pop(parent, form)
         name_field.connect("activate", lambda *_: save())
