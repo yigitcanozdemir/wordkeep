@@ -291,7 +291,8 @@ def write_name(text, heard, name):
         word = lambda w: "".join({"i": "(?-i:[iİ])", "ı": "(?-i:[ıI])"}.get(x, re.escape(x)) for x in lower(w))  # noqa: E731
 
     def put(m):
-        return m.group() if text[m.end():] and mark(text[m.end()]) else name  # the word goes on
+        around = text[max(0, m.start() - 1):m.start()] + text[m.end():m.end() + 1]
+        return m.group() if any(map(mark, around)) else name  # with a sign beside it, it is part of a longer word
     return re.sub(rf"(?<!\w){PAUSE.join(word(w) for w in heard.split())}(?!\w)", put, text, flags=re.I)
 
 

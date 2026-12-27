@@ -126,9 +126,9 @@ class Dictation:
 
     def names_fixed(self):
         """[(first word, last word + 1, what was heard)] for names it corrected, not commas or capitals."""
-        a, b = self.raw.split(), self.text.split()
+        a, b, code = self.raw.split(), self.text.split(), language()  # asked once: it reads a file
         out = []
-        m = difflib.SequenceMatcher(None, [plain(w) for w in a], [plain(w) for w in b], autojunk=False)
+        m = difflib.SequenceMatcher(None, [plain(w, code) for w in a], [plain(w, code) for w in b], autojunk=False)
         for op, i1, i2, j1, j2 in m.get_opcodes():
             if op == "replace":
                 out.append((j1, j2, " ".join(a[i1:i2]).strip(" ,.")))
@@ -303,8 +303,9 @@ _english = None
 def everyday(text, code=None):
     """True when every word is ordinary English, so teaching it changes normal sentences too.
     There is no such list for other languages, or on a computer without one, so there anything may be."""
-    if (code or language()) != "en":
-        return bool(plain(text))
+    code = code or language()
+    if code != "en":
+        return bool(plain(text, code))
     global _english
     if _english is None:
         try:
@@ -312,7 +313,7 @@ def everyday(text, code=None):
                 _english = {w.strip() for w in f if w[:1].islower()}
         except OSError:
             _english = set()
-    words = [plain(w) for w in text.split() if plain(w)]
+    words = [plain(w, code) for w in text.split() if plain(w, code)]
     return bool(words) and (not _english or all(w in _english for w in words))
 
 

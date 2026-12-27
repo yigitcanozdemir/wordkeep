@@ -262,10 +262,8 @@ def _apply(changes, test):
             ok, _out, err = _run([store.VOXTYPE, "-c", str(copy), "config", *args])
             if not ok and value is not None:
                 return False, _reason(err)
-        # Voxtype also complains about removing what is not there, so look at the result instead.
-        if any(_set(copy, key) for i, (key, value) in enumerate(changes)
-               if value is None and not any((later + ".").startswith(key + ".") for later, _v in changes[i + 1:])):
-            return False, tr("A setting could not be removed, so nothing was changed")
+            if value is None and _set(copy, key):  # it also complains about removing what is not there, so look at the result
+                return False, tr("A setting could not be removed, so nothing was changed")
         if test:
             sound = Path(d) / "try.wav"
             with wave.open(str(sound), "wb") as w:  # a quiet hum: enough for a real request, and nobody's voice
@@ -350,10 +348,14 @@ def server(address):
         return None
 
 
+def key_owner():
+    """The address of the person's own server that the saved key belongs to."""
+    return store.prefs().get("server") or store.config().get("whisper", {}).get("remote_endpoint") or "unknown"
+
+
 def key_fits(address):
-    """The key of the person's own server belongs to that server. Another address must not get it."""
-    known = store.prefs().get("server") or store.config().get("whisper", {}).get("remote_endpoint") or ""
-    return bool(known) and server(known) == server(address)
+    """Another address than its own must not get the key."""
+    return server(key_owner()) == server(address)
 
 
 def use_online(o, key, model, address, done):
@@ -365,6 +367,7 @@ def use_online(o, key, model, address, done):
     def work():
         file = KEYS / o.id
         old = file.read_text() if file.exists() else None
+        owner = key_owner()
         mine = o.id != "custom" or bool(key) or key_fits(address)
         if key:
             ok, _out, err = _run([store.VOXTYPE, "keys", "set", o.id], key)
@@ -383,7 +386,8 @@ def use_online(o, key, model, address, done):
         if ok and o.id == "custom":
             if old is not None and not mine:
                 _run([store.VOXTYPE, "keys", "remove", o.id])  # of a server that is not used any more
-            store.set_pref("server", address)
+            stale = not mine and has_key(o)
+            store.set_pref("server", owner if stale else address)
         return ok, message
     background(work, done)
 
@@ -510,5 +514,5 @@ def use_tidy_online(o, key, model, choose, done):
             ok, _out, err = _run([store.VOXTYPE, "keys", "set", o.id], key)
             if not ok:
                 return False, _reason(err)
-        return choose({"kind": "online", "service": o.id, "model": model})
+        return choose({"kind": "online", "service": o.id, "url": o.api, "model": model})
     background(work, done)

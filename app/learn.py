@@ -24,12 +24,16 @@ def sentences():
     return SENTENCES.get(store.language(), ("{}",) * 3)
 
 
-def heard(sentence, text, name):
+def heard(sentence, text, name, code=None):
     """What was written where the name was: "" when it was right, None when the sentence is not clear enough to tell."""
-    before, after = ([store.plain(w) for w in part.split() if store.plain(w)] for part in sentence.split("{}"))
-    words = [store.plain(w) for w in text.split() if store.plain(w)]
+    code = code or store.language()
+
+    def plain(word):
+        return store.plain(word, code)
+    before, after = ([plain(w) for w in part.split() if plain(w)] for part in sentence.split("{}"))
+    words = [plain(w) for w in text.split() if plain(w)]
     if not before and not after:
-        right = "".join(words) == "".join(store.plain(w) for w in name.split())
+        right = "".join(words) == "".join(plain(w) for w in name.split())
         return "" if right else " ".join(words) if 0 < len(words) <= 5 else None
     # A word or two around the name may be misheard as well, so look near the place where it should be.
     start = next((i + 1 for i in range(max(0, len(before) - 2), min(len(words), len(before) + 1)) if words[i] == before[-1]), None)
@@ -39,7 +43,7 @@ def heard(sentence, text, name):
     if end is None or end - start > 5:
         return None
     middle = words[start:end]
-    return "" if "".join(middle) == "".join(store.plain(w) for w in name.split()) else " ".join(middle)
+    return "" if "".join(middle) == "".join(plain(w) for w in name.split()) else " ".join(middle)
 
 
 def sort(forms, code=None):

@@ -120,9 +120,10 @@ class Settings(unittest.TestCase):
             restart.assert_not_called()
         self.assertEqual(m.store.CONFIG.read_text(), before)
 
-    def test_what_was_never_there_or_is_set_again_is_fine(self):
+    def test_what_was_never_there_is_fine(self):
         with mock.patch.object(m, "_run", return_value=(False, "", "no")), mock.patch.object(m, "_restart", return_value=True):
             self.assertTrue(m._apply([("profiles.wordkeep-tr", None)], False)[0])
+            self.assertFalse(m._apply([("whisper", None), ("whisper.mode", "local")], False)[0])  # still there, so old parts would stay
         self.assertTrue(m._set(m.store.CONFIG, "whisper.mode"))
         self.assertFalse(m._set(m.store.CONFIG, "whisper.mode.more"))
 
@@ -142,6 +143,17 @@ class Settings(unittest.TestCase):
         self.assertIsNone(file("", "https://mine.example:8443/v1"))
         self.assertIsNotNone(file("", "https://mine.example/v2"))
         self.assertIsNotNone(file("new", "https://other.example/v1"))
+
+    def test_a_key_that_could_not_be_removed_keeps_its_owner(self):
+        own = next(o for o in m.ONLINE if o.id == "custom")
+        m.KEYS.mkdir(exist_ok=True)
+        (m.KEYS / "custom").write_text("secret")
+        self.addCleanup((m.KEYS / "custom").unlink, missing_ok=True)
+        m.store.set_pref("server", "https://mine.example/v1")
+        with mock.patch.object(m, "_apply", return_value=(True, "")), mock.patch.object(m, "_run", return_value=(False, "", "")), \
+                mock.patch.object(m, "background", lambda work, done: done(*work())):
+            m.use_online(own, "", "", "https://other.example/v1", lambda *_: None)
+        self.assertFalse(m.key_fits("https://other.example/v1"))
 
 
 class Errors(unittest.TestCase):
