@@ -1,0 +1,102 @@
+.vx, .vx popover, .vx popover > contents, .vx entry, .vx entry > text, .vx toast, .vx button { font-family: "Mona Sans", sans-serif; }
+.vx { font-size: 16px; }
+window.vx { background: var(--base); color: var(--ink); }
+.white { --base:#E7EAED; --page:#FFFFFF; --ink:#0E1012; --sub:#585E66; --hair:rgba(14,16,18,.10); --chip:#EFF1F3; --press:#DFE3E7; --here:#D3D8DC; --solid:#0E1012; --on-solid:#FFFFFF; --pop:#FFFFFF; --bad:#C22A18; }
+.black { --base:#000000; --page:#13161A; --ink:#F4F5F6; --sub:#9BA2AB; --hair:rgba(255,255,255,.10); --chip:#22262C; --press:#2E333A; --here:#1F2226; --solid:#F4F5F6; --on-solid:#0E1012; --pop:#1D2126; --bad:#FF8A78; }
+.vx .sheet { background: var(--page); border-radius: 20px; margin: 10px 10px 10px 0; }
+.vx label { color: inherit; }
+.vx .sub { color: var(--sub); }
+.vx .small { font-size: 15px; }
+.vx .h1 { font-size: 50px; font-weight: 760; font-stretch: expanded; letter-spacing: -1.6px; line-height: 1.02; }
+.vx .lead { font-size: 19px; line-height: 1.12; }
+.vx .h2 { font-size: 21px; font-weight: 720; font-stretch: semi-expanded; letter-spacing: -0.3px; }
+.vx .brand { font-size: 22px; font-weight: 780; font-stretch: expanded; letter-spacing: -0.8px; }
+.vx .strong { font-weight: 650; }
+.vx .said { font-size: 17px; line-height: 1.14; }
+.vx label > link { color: inherit; font-weight: 680; text-decoration: underline; text-decoration-color: alpha(currentColor, .45); }
+.vx label > link:hover { text-decoration-color: currentColor; }
+.vx label selection { background: #FFD61F; color: #1C1600; }
+
+.vx button { background: none; border: none; box-shadow: none; outline: none; min-height: 0; min-width: 0; padding: 0; color: inherit; font-weight: 640; border-radius: 11px; transition: background 140ms, opacity 140ms; }
+.vx button:focus-visible, .vx .field:focus-within:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.vx .btn { min-height: 44px; padding: 0 20px; background: var(--chip); }
+.vx .btn:hover { background: var(--press); }
+.vx .btn.solid { background: var(--solid); color: var(--on-solid); }
+.vx .btn.solid:hover { opacity: .86; }
+.vx .btn.solid:disabled { opacity: .35; }
+.vx .btn.bad { color: var(--bad); }
+.vx .icon { min-width: 36px; min-height: 36px; color: var(--sub); }
+.vx .icon:hover { background: var(--chip); color: var(--ink); }
+
+.vx .nav { min-height: 42px; padding: 0 12px; font-weight: 640; }
+.vx .nav:hover { background: alpha(var(--here), .55); }
+.vx .day:hover { background: alpha(var(--here), .55); }
+.vx .nav.here, .vx .day.here { background: var(--here); }
+.vx .day { padding: 8px 12px 10px; font-weight: 600; font-size: 15px; }
+
+.vx .tile { border-radius: 20px; padding: 24px 26px 22px; transition: background 260ms, color 260ms; }
+.vx .tile.rest { background: #FFD61F; color: #1C1600; }
+.vx .tile.live { background: #1E46FF; color: #FFFFFF; }
+.vx .tile.write { background: #C9BBFF; color: #1D1147; }
+.vx .tile.off { background: var(--chip); color: var(--ink); }
+.vx .tile .words { font-size: 29px; font-weight: 740; font-stretch: expanded; letter-spacing: -0.8px; line-height: 1; }
+.vx .tile .clock { font-size: 72px; font-weight: 760; font-stretch: expanded; letter-spacing: -3px; line-height: 1; }
+.vx .tile .btn { background: alpha(currentColor, .11); color: inherit; }
+.vx .tile .btn:hover { background: alpha(currentColor, .18); }
+.vx .tile.rest .btn.solid { background: #1C1600; color: #FFD61F; }
+.vx .tile.live .btn.solid { background: #FFFFFF; color: #1E46FF; }
+.vx .tile.off .btn.solid { background: var(--solid); color: var(--on-solid); }
+
+.vx .field { background: var(--chip); border-radius: 12px; min-height: 48px; padding: 0 14px; border: none; box-shadow: none; outline: none; }
+.vx .field text { background: none; color: var(--ink); caret-color: var(--ink); font-size: 16px; }
+.vx .field text > placeholder { color: var(--sub); opacity: 1; }
+.vx .field text selection { background: #FFD61F; color: #1C1600; }
+.vx entry.field image { color: var(--sub); }
+
+.vx .entry { padding: 13px 0; border-top: 1px solid var(--hair); }
+.vx .entry.first { border-top-color: transparent; }
+.vx .tools { opacity: 0; transition: opacity 120ms; }
+.vx .entry:hover .tools, .vx .entry:focus-within .tools { opacity: 1; }
+.vx .setrow { min-height: 66px; border-top: 1px solid var(--hair); }
+.vx .setrow.first { border-top-color: transparent; }
+
+.vx flowbox, .vx flowboxchild { padding: 0; background: none; outline: none; }
+.vx flowbox { margin: 0 -12px; }
+.vx .sheet.alone { margin-left: 10px; }
+.vx .word { padding: 8px 12px; border-radius: 12px; }
+.vx .word:hover { background: var(--chip); }
+.vx .word .head { font-size: 18px; font-weight: 700; font-stretch: semi-expanded; letter-spacing: -0.2px; }
+.vx .word .heard { font-size: 15px; font-weight: 450; color: var(--sub); }
+
+.vx .key { background: var(--chip); border-radius: 8px; padding: 5px 10px; font-weight: 640; font-size: 15px; }
+.vx .tile .key { background: alpha(currentColor, .11); }
+.vx button:hover > box > .key { background: var(--press); }
+.vx .swatch { min-width: 40px; min-height: 40px; border-radius: 11px; padding: 3px; border: 2px solid transparent; }
+.vx .swatch.here { border-color: var(--ink); }
+.vx .swatch box { border-radius: 7px; }
+.vx .swatch .w { background: #FFFFFF; border: 1px solid rgba(128,134,142,.45); }
+.vx .swatch .b { background: #0E1012; border: 1px solid rgba(128,134,142,.45); }
+
+.vx switch { background: alpha(var(--ink), .22); border-radius: 16px; min-width: 52px; min-height: 30px; border: none; box-shadow: none; outline: none; }
+.vx switch:checked { background: var(--solid); }
+.vx switch > slider { background: #FFFFFF; min-width: 24px; min-height: 24px; margin: 3px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.vx switch:checked > slider { background: var(--on-solid); }
+.vx switch image { opacity: 0; }
+
+.vx dropdown > button { min-height: 42px; padding: 0 12px 0 16px; background: var(--chip); border-radius: 11px; }
+.vx dropdown > button:hover { background: var(--press); }
+.vx popover > contents { background: var(--pop); color: var(--ink); border-radius: 16px; border: 1px solid var(--hair); padding: 6px; box-shadow: 0 14px 38px -10px rgba(0,0,0,.42); }
+.vx popover > arrow { background: none; border: none; }
+.vx popover listview { background: none; }
+.vx popover listview > row { min-height: 40px; padding: 0 12px; border-radius: 10px; background: none; outline: none; }
+.vx popover listview > row:hover, .vx popover listview > row:selected { background: var(--chip); color: var(--ink); }
+.vx .form { padding: 12px; }
+.vx scrollbar { background: none; border: none; }
+.vx scrollbar slider { background: alpha(var(--ink), .28); min-width: 5px; min-height: 40px; margin: 3px; border: none; border-radius: 5px; }
+.vx scrolledwindow undershoot, .vx scrolledwindow overshoot { background: none; box-shadow: none; }
+.vx toast { background: var(--solid); color: var(--on-solid); border-radius: 13px; padding: 6px 8px 6px 16px; }
+.vx toast button { background: alpha(currentColor, .16); min-height: 34px; padding: 0 14px; }
+.vx toast button.circular { background: none; padding: 0 6px; }
+.vx windowcontrols button { min-width: 36px; min-height: 36px; color: var(--sub); }
+.vx windowcontrols button > image { background: none; box-shadow: none; }
+.vx windowcontrols button:hover { background: var(--chip); color: var(--ink); }

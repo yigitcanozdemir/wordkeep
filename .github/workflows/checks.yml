@@ -1,0 +1,15 @@
+name: checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-gi wamerican
+      - run: /usr/bin/python3 -m compileall -q app cleanup
+      - run: /usr/bin/python3 -m unittest discover -s tests

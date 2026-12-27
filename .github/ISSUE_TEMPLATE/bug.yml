@@ -1,0 +1,29 @@
+name: Something is wrong
+description: It crashed, pasted in the wrong place, or wrote the wrong thing
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please do not include private dictations or recordings. A made-up sentence is fine.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again?
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      placeholder: Ubuntu 26.04, GNOME 50, Wayland, RTX 3090 Ti
+    validations:
+      required: true
+  - type: input
+    id: engine
+    attributes:
+      label: Voxtype version and speech model
+      placeholder: 1.4.3, Cohere 2.0

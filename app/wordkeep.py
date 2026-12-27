@@ -1,0 +1,864 @@
+#!/usr/bin/python3
+"""Wordkeep: dictations, names and settings in one window."""
+import datetime as dt
+import json
+import re
+import sys
+from pathlib import Path
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import store  # noqa: E402
+from draw import DayStrip, Icon, Voice  # noqa: E402
+
+PAGE = 60
+
+
+def label(text="", *classes, **props):
+    props.setdefault("xalign", 0)
+    w = Gtk.Label(label=text, **props)
+    for c in classes:
+        w.add_css_class(c)
+    return w
+
+
+def box(*children, vertical=False, gap=0, classes=(), **props):
+    w = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL, spacing=gap, **props)
+    for c in classes:
+        w.add_css_class(c)
+    for c in children:
+        w.append(c)
+    return w
+
+
+def button(text, act, *classes, icon=None, tip=None, **props):
+    inside = box(gap=9, halign=Gtk.Align.CENTER)
+    if icon:
+        inside.append(Icon(icon, 20))
+    if text:
+        inside.append(label(text))
+    b = Gtk.Button(child=inside, valign=Gtk.Align.CENTER, **props)
+    for c in classes or (("btn",) if text else ("icon",)):
+        b.add_css_class(c)
+    if tip:
+        b.set_tooltip_text(tip)
+        b.update_property([Gtk.AccessibleProperty.LABEL], [tip])
+    b.connect("clicked", lambda *_: act())
+    return b
+
+
+def esc(text):
+    return GLib.markup_escape_text(text)
+
+
+def day_name(day):
+    ago = (dt.date.today() - day).days
+    if ago in (0, 1):
+        return ("Today", "Yesterday")[ago]
+    return day.strftime("%A") if ago < 7 else day.strftime("%-d %B")
+
+
+def count(n, one, many=None):
+    return f"{n:,} {one if n == 1 else many or one + 's'}"
+
+
+def spoken(seconds):
+    m, s = divmod(round(seconds), 60)
+    return f"{m} min {s} s" if m and s else f"{m} min" if m else f"{s} s"
+
+
+def listed(items):
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def empty(container):
+    while child := container.get_first_child():
+        container.remove(child)
+
+
+class Tile(Gtk.Box):
+    """The one block of colour: the last dictation at rest, your voice while you talk."""
+
+    def __init__(self, win):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        self.win, self.bridge, self.timer, self.last, self.mode = win, None, 0, None, None
+        self.add_css_class("tile")
+        self.top = label("", "strong", ellipsize=Pango.EllipsizeMode.END)
+        self.words = label("", "words", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, lines=3,
+                           ellipsize=Pango.EllipsizeMode.END, vexpand=True, valign=Gtk.Align.START)
+        self.clock = label("0:00", "clock", width_chars=4)
+        self.voice = Voice()
+        self.voice.set_valign(Gtk.Align.CENTER)
+        self.live = box(self.clock, self.voice, gap=30, vexpand=True)
+        self.buttons = box(gap=10)
+        for w in (self.top, self.words, self.live, self.buttons):
+            self.append(w)
+        self.words.set_margin_top(10)
+        self.live.set_margin_top(12)
+        self.buttons.set_margin_top(20)
+        self.set_size_request(-1, 214)
+        store.RUN.mkdir(mode=0o700, exist_ok=True)
+        self.watch = store.watch(store.RUN / "state", self.refresh)
+
+    def set_last(self, dictation):
+        self.last = dictation
+        self.mode = None
+        self.refresh()
+
+    def refresh(self):
+        s = store.state()
+        mode = {"recording": "live", "streaming": "live", "idle": "rest", "off": "off", "stopped": "off"}.get(s, "write")
+        if mode == self.mode:
+            return
+        before, self.mode = self.mode, mode
+        for c in ("rest", "live", "write", "off"):
+            (self.add_css_class if c == mode else self.remove_css_class)(c)
+        self.live.set_visible(mode == "live")
+        self.words.set_visible(mode != "live")
+        empty(self.buttons)
+        (self.listen if mode == "live" else self.quiet)()
+        getattr(self, "show_" + mode)()
+        if before == "write" and mode == "rest":
+            GLib.timeout_add(250, lambda: self.win.reload() and False)
+
+    def show_rest(self):
+        keys = self.win.keycaps()
+        go = button("Dictate", lambda: store.run([store.VOXTYPE, "record", "start", "--clipboard"]), "btn", "solid",
+                    icon="mic", tip="Starts here and copies the text when you stop")
+        self.buttons.append(go)
+        if self.last:
+            self.top.set_text(f"{day_name(self.last.day)}, {self.last.start:%H:%M}")
+            self.words.set_text(self.last.text)
+            self.buttons.append(button("Copy", lambda: self.win.copy(self.last.text), icon="copy"))
+        else:
+            self.top.set_text("Ready")
+            self.words.set_text("Click into any text field, press the keys, and talk.")
+        self.buttons.append(box(hexpand=True))
+        self.buttons.append(box(keys, label("in any app", "small"), gap=10, valign=Gtk.Align.CENTER))
+
+    def show_live(self):
+        self.top.set_text("Listening")
+        self.buttons.append(button("Stop", lambda: store.run([store.VOXTYPE, "record", "stop"]), "btn", "solid", icon="stop"))
+        self.buttons.append(button("Cancel", lambda: store.run([store.VOXTYPE, "record", "cancel"])))
+
+    def show_write(self):
+        self.top.set_text("Writing")
+        self.words.set_text("Turning your voice into text.")
+        self.buttons.append(button("Cancel", lambda: store.run([store.VOXTYPE, "record", "cancel"])))
+
+    def show_off(self):
+        self.top.set_text("Not running")
+        self.words.set_text("Dictation is switched off.")
+        self.buttons.append(button("Start it", lambda: store.run(["systemctl", "--user", "start", "voxtype"]), "btn", "solid"))
+
+    def listen(self):
+        self.voice.clear()
+        try:
+            started = json.loads((store.RUN / "recording.json").read_text())["started_at_ms"] / 1000
+        except (OSError, ValueError, KeyError):
+            started = GLib.get_real_time() / 1e6
+
+        def tick():
+            s = max(0, int(GLib.get_real_time() / 1e6 - started))
+            self.clock.set_text(f"{s // 60}:{s % 60:02d}")
+            return True
+        tick()
+        self.timer = GLib.timeout_add(250, tick)
+        if not Path(store.BRIDGE).exists():
+            return
+        self.bridge = Gio.Subprocess.new([store.BRIDGE], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+        self.cancel = Gio.Cancellable()
+        lines, peak, last = Gio.DataInputStream.new(self.bridge.get_stdout_pipe()), [0.0], [0]
+
+        def got(stream, result):
+            try:
+                line, _ = stream.read_line_finish_utf8(result)
+                if line is None:
+                    return
+                peak[0] = max(peak[0], abs(json.loads(line).get("peak") or 0))
+            except GLib.Error:
+                return
+            except ValueError:
+                pass
+            now = GLib.get_monotonic_time()
+            if now - last[0] > 55000:
+                self.voice.add(min(1, peak[0] ** .5 * 1.25))
+                peak[0], last[0] = 0.0, now
+            stream.read_line_async(GLib.PRIORITY_DEFAULT, self.cancel, got)
+        lines.read_line_async(GLib.PRIORITY_DEFAULT, self.cancel, got)
+
+    def quiet(self):
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = 0
+        if self.bridge:
+            self.cancel.cancel()
+            self.bridge.force_exit()
+            self.bridge = None
+
+
+class Entry(Gtk.Box):
+    """One dictation: when, what it says, and what can be done with it."""
+
+    def __init__(self, win, d, first):
+        super().__init__(spacing=16)
+        self.win, self.d = win, d
+        self.add_css_class("entry")
+        if first:
+            self.add_css_class("first")
+        self.append(label(f"{d.start:%H:%M}", "sub", "num", "small", valign=Gtk.Align.START, width_request=42, margin_top=3))
+        body = box(vertical=True, gap=5, hexpand=True)
+        self.text = label("", "said", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, selectable=bool(d.text), focusable=False)
+        body.append(self.text)
+        if d.text:
+            self.text.set_markup(win.marked(d))
+            self.text.connect("activate-link", self.open_name)
+            if len(d.text) > 700:
+                self.text.set_lines(7)
+                self.text.set_ellipsize(Pango.EllipsizeMode.END)
+                more = button("Show all", lambda: None, "icon", halign=Gtk.Align.START)
+                more.connect("clicked", lambda b: (self.text.set_lines(-1), self.text.set_ellipsize(Pango.EllipsizeMode.NONE), b.set_visible(False)))
+                body.append(more)
+        else:
+            self.text.set_text("Nothing heard" if d.outcome in ("empty", "no_speech") else "This one failed")
+            self.text.add_css_class("sub")
+        if d.copied_only and d.text:
+            body.append(label("Copied, not pasted", "sub", "small"))
+        self.append(body)
+        tools = box(classes=("tools",), valign=Gtk.Align.START)
+        self.teach_button = button("", self.teach, icon="teach", tip="Teach a name")
+        if d.text:
+            tools.append(self.teach_button)
+            tools.append(button("", lambda: win.copy(d.text), icon="copy", tip="Copy"))
+        tools.append(button("", lambda: win.delete(self), icon="bin", tip="Delete"))
+        self.append(tools)
+        # The label keeps its own mouse handling, so this only listens for the end of a selection.
+        mouse = Gtk.EventControllerLegacy(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        mouse.connect("event", self.on_mouse)
+        self.add_controller(mouse)
+
+    def selected(self):
+        found = self.text.get_selection_bounds()
+        yes, a, b = found if len(found) == 3 else (bool(found), *found) if found else (False, 0, 0)
+        return self.text.get_text()[a:b].strip() if yes else ""
+
+    def on_mouse(self, controller, _event):
+        event = controller.get_current_event()  # the signal's own argument arrives empty in Python
+        if event and event.get_event_type() == Gdk.EventType.BUTTON_RELEASE and event.get_button() == 1:
+            GLib.timeout_add(60, self.after_selection)
+        return False
+
+    def after_selection(self):
+        if 0 < len(self.selected().split()) <= 4 and not self.win.popover:
+            self.teach()
+        return False
+
+    def teach(self, name="", heard=None):
+        self.win.teach(self.teach_button, self.d, heard if heard is not None else self.selected(), name)
+
+    def open_name(self, _label, uri):
+        self.win.go("names")
+        self.win.find_name(uri.removeprefix("name:"))
+        return True
+
+
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app, page="history"):
+        super().__init__(application=app, title="Wordkeep", default_width=1080, default_height=780, width_request=520, height_request=460)
+        self.add_css_class("vx")
+        self.popover, self.day, self.shown, self.gone, self.query = None, None, PAGE, {}, ""
+        self.all, self.known = [], store.names()
+        self.nav = {}
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=140, vexpand=True, hexpand=True)
+        self.tile = Tile(self)
+        self.stack.add_named(self.history_page(), "history")
+        self.stack.add_named(self.names_page(), "names")
+        self.settings_scroll = self.scroll(box())
+        self.stack.add_named(self.settings_scroll, "settings")
+        self.small_nav = box(*(self.nav_button(k, t, i, short=True) for k, t, i in self.PAGES), gap=4, visible=False)
+        bar = box(self.small_nav, box(hexpand=True), Gtk.WindowControls(side=Gtk.PackType.END), margin_start=12, margin_end=10, margin_top=8)
+        sheet = box(Gtk.WindowHandle(child=bar), self.stack, vertical=True, hexpand=True, overflow=Gtk.Overflow.HIDDEN, classes=("sheet",))
+        self.side = self.sidebar()
+        self.toasts = Adw.ToastOverlay(child=box(self.side, sheet))
+        self.set_content(self.toasts)
+        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 760px"))
+        narrow.connect("apply", lambda *_: (self.side.set_visible(False), self.small_nav.set_visible(True), sheet.add_css_class("alone")))
+        narrow.connect("unapply", lambda *_: (self.side.set_visible(True), self.small_nav.set_visible(False), sheet.remove_css_class("alone")))
+        self.add_breakpoint(narrow)
+        self.look(store.prefs().get("look") or ("black" if Adw.StyleManager.get_default().get_dark() else "white"))
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self.on_key)
+        self.add_controller(keys)
+        self.watches = [store.watch(store.HISTORY, self.reload_soon), store.watch(store.TERMS, self.names_changed)]
+        self._soon = 0
+        self.connect("close-request", self.on_close)
+        self.reload()
+        self.go(page)
+
+    PAGES = (("history", "History", "history"), ("names", "Names", "names"), ("settings", "Settings", "settings"))
+
+    # ---- frame
+
+    def nav_button(self, key, text, icon, short=False):
+        inside = box(Icon(icon, 21), gap=12)
+        if not short:
+            inside.append(label(text, hexpand=True))
+        b = Gtk.Button(child=inside)
+        b.add_css_class("nav")
+        b.set_tooltip_text(text if short else None)
+        b.connect("clicked", lambda *_: self.go(key))
+        self.nav.setdefault(key, []).append(b)
+        return b
+
+    def sidebar(self):
+        self.days = box(vertical=True, gap=2)
+        days = Gtk.ScrolledWindow(child=self.days, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        top = Gtk.WindowHandle(child=label("Wordkeep", "brand", margin_start=12, margin_top=18, margin_bottom=20))
+        side = box(top, *(self.nav_button(*p) for p in self.PAGES), vertical=True, gap=3, width_request=212, hexpand=False,
+                   margin_start=12, margin_end=12, margin_bottom=14)
+        self.days_title = label("Days", "sub", "small", "strong", margin_start=12, margin_top=22, margin_bottom=6)
+        side.append(self.days_title)
+        side.append(days)
+        return side
+
+    def scroll(self, child):
+        child.set_margin_top(18)
+        child.set_margin_bottom(56)
+        child.set_margin_start(32)
+        child.set_margin_end(32)
+        return Gtk.ScrolledWindow(child=Adw.Clamp(child=child, maximum_size=780, tightening_threshold=780), hscrollbar_policy=Gtk.PolicyType.NEVER)
+
+    def look(self, name):
+        for c in ("white", "black"):
+            (self.add_css_class if c == name else self.remove_css_class)(c)
+        Adw.StyleManager.get_default().set_color_scheme(
+            Adw.ColorScheme.FORCE_DARK if name == "black" else Adw.ColorScheme.FORCE_LIGHT)
+        self.current_look = name
+
+    def go(self, page):
+        if page == "history" and self.day:
+            self.day = None
+            self.fill_history()
+        if page == "settings":
+            self.fill_settings()
+        self.stack.set_visible_child_name(page)
+        self.mark_nav()
+
+    def mark_nav(self):
+        page = self.stack.get_visible_child_name()
+        for key, buttons in self.nav.items():
+            for b in buttons:
+                (b.add_css_class if key == page and not (key == "history" and self.day) else b.remove_css_class)("here")
+        child = self.days.get_first_child()
+        while child:
+            (child.add_css_class if page == "history" and self.day == child.day else child.remove_css_class)("here")
+            child = child.get_next_sibling()
+
+    def on_key(self, _c, key, _code, mods):
+        if mods & Gdk.ModifierType.CONTROL_MASK:
+            if key == Gdk.KEY_f:
+                self.go("history")
+                self.search.grab_focus()
+                return True
+            if key in (Gdk.KEY_w, Gdk.KEY_q):
+                self.close()
+                return True
+        return False
+
+    def say(self, text, undo=None, then=None):
+        t = Adw.Toast(title=esc(text), timeout=5 if undo else 2)
+        if undo:
+            t.set_button_label("Undo")
+            t.connect("button-clicked", lambda *_: undo())
+        if then:
+            t.connect("dismissed", lambda *_: then())
+        self.toasts.add_toast(t)
+
+    def copy(self, text):
+        self.get_clipboard().set(text)
+        self.say("Copied")
+
+    def keycaps(self):
+        accel = store.shortcut_settings().get_string("binding")
+        row = box(gap=5)
+        if not accel:
+            row.append(label("Choose keys", "key"))
+        for part in re.findall(r"<(\w+)>|([^<>]+)", accel):
+            text = {"Control": "Ctrl", "Primary": "Ctrl"}.get(part[0], part[0]) or part[1]
+            row.append(label(text if len(text) == 1 and text.isupper() else text[:1].upper() + text[1:], "key"))
+        return row
+
+    # ---- history
+
+    def history_page(self):
+        self.date = label("", "sub", "strong")
+        self.title = label("", "h1", wrap=True)
+        self.lead = label("", "lead", wrap=True)
+        self.lead.connect("activate-link", lambda _l, uri: (self.go("names"), self.find_name(uri.removeprefix("name:"))) and True)
+        self.search = Gtk.Entry(placeholder_text="Find something you said", primary_icon_name="system-search-symbolic")
+        self.search.add_css_class("field")
+        self.search.connect("changed", self.on_search)
+        self.list = box(vertical=True)
+        page = box(self.date, self.title, self.lead, self.tile, self.search, self.list, vertical=True)
+        self.title.set_margin_top(6)
+        self.lead.set_margin_top(12)
+        self.tile.set_margin_top(26)
+        self.search.set_margin_top(26)
+        s = self.scroll(page)
+        s.connect("edge-reached", self.more)
+        return s
+
+    def reload_soon(self):
+        if not self._soon:
+            self._soon = GLib.timeout_add(200, self._reload_now)
+
+    def _reload_now(self):
+        self._soon = 0
+        self.reload()
+        return False
+
+    def reload(self):
+        self.all = [d for d in store.dictations() if d.id not in self.gone]
+        if self.day and not any(d.day == self.day for d in self.all):
+            self.day = None
+        self.fill_days()
+        self.fill_history()
+        self.tile.set_last(next((d for d in self.all if d.text), None))
+
+    def fill_days(self):
+        empty(self.days)
+        by = {}
+        for d in self.all:
+            by.setdefault(d.day, []).append(d)
+        self.days_title.set_visible(bool(by))
+        for day, items in by.items():
+            marks = [((d.start.hour * 60 + d.start.minute) * 60, d.seconds) for d in items]
+            row = Gtk.Button(child=box(box(label(day_name(day), hexpand=True), label(f"{sum(d.words for d in items):,}", "sub", "num", "small")),
+                                       DayStrip(marks), vertical=True, gap=7))
+            row.day = day
+            row.add_css_class("day")
+            row.set_tooltip_text(f"{count(sum(d.words for d in items), 'word')} in {count(len(items), 'dictation')}")
+            row.connect("clicked", lambda _b, day=day: self.pick_day(day))
+            self.days.append(row)
+
+    def pick_day(self, day):
+        self.day = None if self.day == day and self.stack.get_visible_child_name() == "history" else day
+        self.shown = PAGE
+        self.fill_history()
+        self.stack.set_visible_child_name("history")
+        self.stack.get_child_by_name("history").get_vadjustment().set_value(0)
+        self.mark_nav()
+
+    def name_at(self, words, i, j):
+        """The listed name around words i to j, so 'cloud' becoming 'Claude' shows as Claude Code."""
+        clean = [w.strip(" ,.!?;:").lower() for w in words]
+        for name in sorted(self.known, key=lambda n: -len(n.split())):
+            parts = name.lower().split()
+            for k in range(max(0, j - len(parts)), i + 1):
+                if clean[k:k + len(parts)] == parts:
+                    return k, k + len(parts), name
+        return None
+
+    def marked(self, d):
+        words, out, at = d.text.split(), [], 0
+        for i, j, heard in d.names_fixed():
+            hit = self.name_at(words, i, j)
+            if not hit or hit[0] < at:
+                continue
+            k, end, name = hit
+            out += [esc(w) for w in words[at:k]]
+            shown = " ".join(words[k:end])
+            tail = shown[len(shown.rstrip(" ,.!?;:")):]
+            out.append(f'<a href="name:{esc(name)}" title="It heard “{esc(heard)}”">{esc(shown[:len(shown) - len(tail)])}</a>{esc(tail)}')
+            at = end
+        return " ".join(out + [esc(w) for w in words[at:]])
+
+    def on_search(self, entry):
+        self.query, self.shown = entry.get_text().strip().lower(), PAGE
+        self.fill_history(only_list=True)
+
+    def more(self, _s, edge):
+        if edge == Gtk.PositionType.BOTTOM and len(self.found) > self.shown:
+            self.shown += PAGE
+            self.fill_history(only_list=True)
+
+    def fill_history(self, only_list=False):
+        day = self.day or dt.date.today()
+        here = [d for d in self.all if d.day == day]
+        if not only_list:
+            self.date.set_text(day.strftime("%A %-d %B"))
+            words = sum(d.words for d in here)
+            when = "today" if day == dt.date.today() else "yesterday" if day_name(day) == "Yesterday" else ""
+            self.title.set_text(f"{count(words, 'word')} {when}".strip() if here else "Nothing said yet")
+            self.lead.set_markup(self.summary(here))
+            self.tile.set_visible(not self.day)
+            self.search.set_visible(bool(self.all))
+        pool = here if self.day else self.all
+        self.found = [d for d in pool if self.query in d.text.lower()] if self.query else pool
+        empty(self.list)
+        last = None
+        for d in self.found[:self.shown]:
+            first = d.day != last
+            if first and not self.day:
+                self.list.append(label(day_name(d.day), "h2", margin_top=34, margin_bottom=4))
+            elif first:
+                self.list.append(box(height_request=14))
+            last = d.day
+            self.list.append(Entry(self, d, first))
+        if self.query and not self.found:
+            self.list.append(label(f"You haven’t said “{self.search.get_text().strip()}”.", "sub", margin_top=28))
+        self.mark_nav()
+
+    def summary(self, here):
+        if not here:
+            return "Click into any text field, press the keys below, and talk."
+        text = count(len(here), "dictation")
+        longest = max(d.seconds for d in here)
+        if len(here) > 1:
+            text += f", the longest {spoken(longest)}"
+        fixed = []
+        for d in here:
+            words = d.text.split()
+            for i, j, _heard in d.names_fixed():
+                hit = self.name_at(words, i, j)
+                if hit and hit[2] not in fixed:
+                    fixed.append(hit[2])
+        if fixed:
+            text += ". It misheard " + listed([f'<a href="name:{esc(n)}">{esc(n)}</a>' for n in fixed[:4]]) + " and fixed " + ("it" if len(fixed) == 1 else "them")
+        return text + "."
+
+    def delete(self, entry):
+        d = entry.d
+        self.gone[d.id] = d
+        self.reload()
+
+        def back():
+            self.gone.pop(d.id, None)
+            self.reload()
+
+        def really():
+            if self.gone.pop(d.id, None):
+                store.run([store.VOXTYPE, "history", "delete", d.id], lambda ok, out: None if ok else self.say("Could not delete it"))
+        self.say("Deleted", undo=back, then=really)
+
+    def on_close(self, *_):
+        for i in list(self.gone):
+            store.run([store.VOXTYPE, "history", "delete", i])
+        self.gone = {}
+        self.tile.quiet()
+        return False
+
+    # ---- names
+
+    def pop(self, parent, child, position=Gtk.PositionType.BOTTOM):
+        p = Gtk.Popover(child=child, has_arrow=False, position=position)
+        p.set_parent(parent)
+        self.popover = p
+
+        def closed(*_):
+            self.popover = None
+            GLib.idle_add(lambda: p.unparent() and False)
+        p.connect("closed", closed)
+        p.popup()
+        return p
+
+    def field(self, text, hint, name):
+        e = Gtk.Entry(text=text, placeholder_text=hint, hexpand=True)
+        e.add_css_class("field")
+        e.update_property([Gtk.AccessibleProperty.LABEL], [name])
+        return e
+
+    def teach(self, parent, d, heard, name=""):
+        heard_field, name_field = self.field(heard, "What it wrote", "It wrote"), self.field(name, "The right name", "Should be")
+        note = label("", "sub", "small", wrap=True, max_width_chars=36, visible=False)
+        save = button("Save", lambda: do(), "btn", "solid", hexpand=True)
+
+        def check(*_):
+            h, n = heard_field.get_text().strip(), name_field.get_text().strip()
+            save.set_sensitive(bool(h and n))
+            note.set_visible(store.everyday(h))
+            note.set_text(f"“{h}” is an everyday word. It would always become {n or 'this name'}. Select the word next to it too." if store.everyday(h) else "")
+
+        def do():
+            h, n = heard_field.get_text().strip(), name_field.get_text().strip()
+            if not (h and n):
+                return
+            first, _clean = store.teach(n, h)
+            p.popdown()
+            if h in d.text:
+                store.run([store.VOXTYPE, "history", "correct", d.id, "--", d.text.replace(h, first)], lambda ok, out: self.reload())
+            self.say(f"{first} learned")
+        form = box(label("It wrote", "sub", "small"), heard_field, label("Should be", "sub", "small", margin_top=8), name_field, note,
+                   box(save, margin_top=12), vertical=True, gap=5, classes=("form",), width_request=320)
+        p = self.pop(parent, form)
+        for f in (heard_field, name_field):
+            f.connect("changed", check)
+            f.connect("activate", lambda *_: do())
+        check()
+        (name_field if heard else heard_field).grab_focus()
+        if heard:
+            heard_field.select_region(0, 0)
+
+    def names_page(self):
+        self.names_title = label("", "h1", wrap=True)
+        lead = label("Anything that sounds close to one of these is written this way. To teach another, select the wrong word in History.", "lead", wrap=True)
+        self.new_name, self.new_heard = self.field("", "A name", "Name"), self.field("", "Heard as, if you know", "Heard as")
+        add = button("Add", self.add_name, "btn", "solid")
+        add.set_size_request(-1, 48)
+        for f in (self.new_name, self.new_heard):
+            f.connect("activate", lambda *_: self.add_name())
+        self.taught, self.plain = (Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, min_children_per_line=1,
+                                               max_children_per_line=3, column_spacing=8, row_spacing=2) for _ in range(2))
+        self.taught_title, self.plain_title = label("With the ways it mishears them", "h2", margin_top=34, margin_bottom=8), \
+            label("By name only", "h2", margin_top=30, margin_bottom=8)
+        page = box(self.names_title, lead, box(self.new_name, self.new_heard, add, gap=10, margin_top=26),
+                   self.taught_title, self.taught, self.plain_title, self.plain, vertical=True)
+        lead.set_margin_top(12)
+        self.fill_names()
+        return self.scroll(page)
+
+    def names_changed(self):
+        self.known = store.names()
+        self.fill_names()
+
+    def fill_names(self):
+        self.names_title.set_text(count(len(self.known), "name") + " it knows")
+        self.taught.remove_all()
+        self.plain.remove_all()
+        self.taught_title.set_visible(any(self.known.values()))
+        self.plain_title.set_visible(not all(self.known.values()))
+        self.word_buttons = {}
+        for name in sorted(self.known, key=str.lower):
+            heard = self.known[name]
+            inside = box(label(name, "head", ellipsize=Pango.EllipsizeMode.END), vertical=True, gap=1, valign=Gtk.Align.START)
+            if heard:
+                inside.append(label(", ".join(heard), "heard", ellipsize=Pango.EllipsizeMode.END, max_width_chars=14))
+                inside.set_tooltip_text("Heard as " + ", ".join(heard))
+            b = Gtk.Button(child=inside)
+            b.add_css_class("word")
+            b.connect("clicked", lambda b, n=name: self.edit_name(b, n))
+            (self.taught if heard else self.plain).append(b)
+            self.word_buttons[name] = b
+
+    def find_name(self, name):
+        b = self.word_buttons.get(name)
+        if b:
+            GLib.timeout_add(220, lambda: (b.grab_focus(), self.edit_name(b, name)) and False)
+
+    def add_name(self):
+        name = self.new_name.get_text().strip()
+        if not name:
+            self.new_name.grab_focus()
+            return
+        heard = [h.strip() for h in self.new_heard.get_text().split(",") if h.strip()]
+        same = next((n for n in self.known if n.lower() == name.lower()), None)
+        store.save_name(same or name, self.known.get(same, []) + heard)
+        self.new_name.set_text("")
+        self.new_heard.set_text("")
+        self.names_changed()
+        self.say(f"{same or name} added")
+
+    def edit_name(self, parent, name):
+        name_field, heard_field = self.field(name, "Name", "Name"), self.field(", ".join(self.known[name]), "cloud duet, clothed dirt", "Heard as")
+
+        def save():
+            new = name_field.get_text().strip()
+            if new:
+                heard = [h.strip() for h in heard_field.get_text().split(",") if h.strip()]
+                p.popdown()
+                store.save_name(new, heard, old=name)
+                self.names_changed()
+
+        def remove():
+            heard = self.known[name]
+            p.popdown()
+            store.remove_name(name)
+            self.names_changed()
+            self.say(f"{name} removed", undo=lambda: (store.save_name(name, heard), self.names_changed()))
+        form = box(label("Name", "sub", "small"), name_field, label("Heard as, with commas between", "sub", "small", margin_top=8), heard_field,
+                   box(button("Save", save, "btn", "solid", hexpand=True), button("Remove", remove, "btn", "bad"), gap=8, margin_top=12),
+                   vertical=True, gap=5, classes=("form",), width_request=340)
+        p = self.pop(parent, form)
+        for f in (name_field, heard_field):
+            f.connect("activate", lambda *_: save())
+        heard_field.grab_focus_without_selecting()
+        heard_field.set_position(-1)
+        name_field.select_region(0, 0)
+
+    # ---- settings
+
+    def fill_settings(self):
+        c = store.config()
+        page = self.settings_scroll.get_child().get_child().get_child()
+        empty(page)
+        page.set_orientation(Gtk.Orientation.VERTICAL)
+        page.append(label("Settings", "h1"))
+
+        def head(text):
+            page.append(label(text, "h2", margin_top=36, margin_bottom=4))
+            self._first = True
+
+        def row(title, about, control):
+            texts = box(label(title, "strong", wrap=True), vertical=True, gap=2, hexpand=True, valign=Gtk.Align.CENTER, margin_top=11, margin_bottom=11)
+            if about:
+                texts.append(label(about, "sub", "small", wrap=True))
+            control.set_valign(Gtk.Align.CENTER)
+            r = box(texts, control, gap=24, classes=("setrow", "first") if self._first else ("setrow",))
+            control.update_property([Gtk.AccessibleProperty.LABEL], [title])
+            self._first = False
+            page.append(r)
+
+        def switch(on, act):
+            s = Gtk.Switch(active=on)
+            s.connect("notify::active", lambda s, _p: act(s.get_active()))
+            return s
+
+        def choose(options, now, act):
+            values = [v for v, _t in options]
+            d = Gtk.DropDown.new_from_strings([t for _v, t in options])
+            d.set_selected(values.index(now) if now in values else Gtk.INVALID_LIST_POSITION)
+            d.connect("notify::selected", lambda d, _p: act(values[d.get_selected()]) if d.get_selected() < len(values) else None)
+            return d
+
+        def told(ok, out):
+            self.say("Saved" if ok else (out.splitlines() or ["That did not work"])[-1][:90])
+
+        def put(key):
+            return lambda v: store.setting(key, v, told)
+
+        head("Talking")
+        keys = Gtk.Button(child=self.keycaps(), tooltip_text="Change the keys")
+        keys.connect("clicked", lambda b: self.change_keys(b))
+        row("Shortcut", "Once to start, once to stop and paste", keys)
+        mics = store.microphones()
+        row("Microphone", None, choose(mics, store.microphone(), lambda v: (store.set_microphone(v), told(True, ""))))
+        have = store.models()
+        now = next(((e, f, t) for e, f, t in have if e == c.get("engine") and f == c.get(e, {}).get("model")), None)
+        row("Speech model", "Which model turns your voice into text",
+            choose([(m, m[2]) for m in have], now, lambda m: store.run([store.VOXTYPE, "config", "select-model", m[0], m[1]],
+                                                                          lambda ok, out: (ok and store.restart(), told(ok, out)))))
+        limit = c.get("audio", {}).get("max_duration_secs", 60)
+        row("Longest dictation", "It stops by itself after this",
+            choose([(300, "5 minutes"), (900, "15 minutes"), (1800, "30 minutes"), (3600, "1 hour")], limit, put("audio.max_duration_secs")))
+        row("Show the bar while I talk", "At the bottom of the screen, over any app", switch(store.overlay_on(), store.set_overlay))
+
+        head("Writing")
+        tidy = bool(c.get("output", {}).get("post_process", {}).get("command"))
+        row("Tidy what I say", "Drops “um” and stutters, fixes names. Never rewords you", switch(
+            tidy, lambda on: store.setting("output.post_process.command", store.CLEANUP if on else None, told)))
+        row("Give my clipboard back", "What you had copied returns after the paste", switch(
+            c.get("output", {}).get("restore_clipboard", False), put("output.restore_clipboard")))
+
+        head("Keeping")
+        h = c.get("history", {})
+        row("Keep dictations for", "Only on this computer", choose(
+            [(7, "7 days"), (30, "30 days"), (90, "90 days"), (0, "Ever")], h.get("retention_days", 30), put("history.retention_days")))
+        row("Save new dictations", "Turn off before saying something private", switch(h.get("enabled", False), put("history.enabled")))
+        clear = button("Delete all", lambda: self.clear_all(clear), "btn", "bad")
+        row("Everything saved so far", count(len(self.all), "dictation"), clear)
+
+        head("App")
+        looks = box(gap=6)
+        for name, text in (("white", "White"), ("black", "Black")):
+            b = Gtk.Button(child=box(classes=(name[0],)), tooltip_text=text, hexpand=False)
+            b.add_css_class("swatch")
+            if name == self.current_look:
+                b.add_css_class("here")
+            b.connect("clicked", lambda b, n=name: self.pick_look(b, n))
+            looks.append(b)
+        row("Look", None, looks)
+        auto = switch(False, lambda on: None)
+        row("Start when I log in", None, auto)
+
+        def ready(ok, out):
+            auto.set_active(out == "enabled")
+            auto.connect("notify::active", lambda s, _p: store.run(["systemctl", "--user", "enable" if s.get_active() else "disable", "voxtype"], told))
+        store.run(["systemctl", "--user", "is-enabled", "voxtype"], ready)
+        check = button("Check", lambda: look(), "btn")
+
+        def look():
+            check.set_sensitive(False)
+            store.run([store.VOXTYPE, "check-update"], lambda ok, out: (check.set_sensitive(True), self.say(
+                "You have the newest version" if "latest version" in out else "A newer version is out" if ok else "Could not check now")))
+        row("Engine updates", "Voxtype turns your voice into text", check)
+
+    def pick_look(self, b, name):
+        store.set_pref("look", name)
+        self.look(name)
+        child = b.get_parent().get_first_child()
+        while child:
+            (child.add_css_class if child is b else child.remove_css_class)("here")
+            child = child.get_next_sibling()
+
+    def clear_all(self, parent):
+        def yes():
+            p.popdown()
+            store.run([store.VOXTYPE, "history", "clear", "--yes"], lambda ok, out: (self.reload(), self.fill_settings(), self.say("All deleted" if ok else "Could not delete them")))
+        p = self.pop(parent, box(label("Delete every dictation? This can’t be undone.", wrap=True, max_width_chars=30),
+                                 button("Delete all", yes, "btn", "bad"), vertical=True, gap=14, classes=("form",)))
+
+    def change_keys(self, parent):
+        hint = label("Press the new keys", "strong")
+        note = label("With Ctrl, Alt or Super, or an F key", "sub", "small", wrap=True, max_width_chars=32)
+        form = box(hint, note, vertical=True, gap=4, classes=("form",), focusable=True, width_request=280)
+        p = self.pop(parent, form)
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+
+        def pressed(_c, key, _code, mods):
+            mods &= Gtk.accelerator_get_default_mod_mask()
+            if key == Gdk.KEY_Escape and not mods:
+                p.popdown()
+                return True
+            name = Gdk.keyval_name(Gdk.keyval_to_lower(key)) or ""
+            if re.match(r"(Control|Shift|Alt|Super|Meta|Hyper|ISO)_", name):
+                return True
+            strong = mods & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)
+            if not strong and not re.fullmatch(r"F\d+|Pause|Scroll_Lock", name):
+                note.set_text("Add Ctrl, Alt or Super, or you could not type that key any more")
+                return True
+            accel = Gtk.accelerator_name(Gdk.keyval_to_lower(key), mods).replace("<Primary>", "<Control>")
+            used = store.shortcut_taken(accel)
+            if used:
+                note.set_text(f"Your desktop already uses those for “{used}”")
+                return True
+            store.set_shortcut(accel)
+            p.popdown()
+            parent.set_child(self.keycaps())
+            self.tile.mode = None
+            self.tile.refresh()
+            self.say("Shortcut changed")
+            return True
+        keys.connect("key-pressed", pressed)
+        form.add_controller(keys)
+        form.grab_focus()
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id="io.github.yigitcanozdemir.Wordkeep", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.win = None
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        css = Gtk.CssProvider()
+        css.load_from_path(str(Path(__file__).resolve().parent / "style.css"))
+        # Above the user's own gtk.css, which recolours every libadwaita app.
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 50)
+
+    def do_command_line(self, line):
+        page = next((a for a in line.get_arguments()[1:] if a in ("history", "names", "settings")), None)
+        if not self.win:
+            self.win = Window(self, page or "history")
+            self.win.connect("destroy", lambda *_: setattr(self, "win", None))
+        elif page:
+            self.win.go(page)
+        self.win.present()
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(App().run(sys.argv))

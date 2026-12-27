@@ -1,0 +1,340 @@
+"""What the app reads and changes: dictations, names, settings. No interface code here."""
+import datetime as dt
+import difflib
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import tomllib
+from pathlib import Path
+
+from gi.repository import Gio, GLib
+
+HOME = Path.home()
+VOXTYPE = shutil.which("voxtype") or str(HOME / ".local/bin/voxtype")
+HISTORY = HOME / ".local/share/voxtype/history"
+CONFIG = HOME / ".config/voxtype/config.toml"
+TERMS = HOME / ".config/voxtype/terms.txt"
+CLEANUP = "~/.config/voxtype/cleanup.py"
+UNIT = HOME / ".config/systemd/user/voxtype.service"
+PREFS = HOME / ".config/voxtype/app.json"
+RUN = Path(GLib.get_user_runtime_dir()) / "voxtype"
+BRIDGE = shutil.which("voxtype-audio-bridge") or str(HOME / ".local/bin/voxtype-audio-bridge")
+OVERLAY = "wordkeep@wordkeep.local"
+KEYS = "org.gnome.settings-daemon.plugins.media-keys"
+KEY_DIR = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
+MODELS = {  # file name start: (engine, name, what to expect)
+    "cohere-transcribe-2.0": ("cohere", "Cohere 2.0"),
+    "Qwen3-ASR": ("gguf", "Qwen3-ASR"),
+}
+
+
+def run(args, done=None):
+    """Runs a command off the interface thread; done(ok, output) comes back on it."""
+    def work():
+        try:
+            r = subprocess.run(args, capture_output=True, text=True, timeout=60)
+            ok, out = r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr or r.stdout).strip()
+        except (OSError, subprocess.TimeoutExpired) as e:
+            ok, out = False, str(e)
+        if done:
+            GLib.idle_add(lambda: done(ok, out) and False)
+    threading.Thread(target=work, daemon=True).start()
+
+
+def write(path, text):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    if path.exists():
+        os.chmod(tmp, path.stat().st_mode & 0o777)
+    os.replace(tmp, path)
+
+
+def plain(word):
+    return re.sub(r"[^\w]", "", word.lower())
+
+
+def watch(path, act):
+    """Calls act() when path changes. Looks once a second when the system has no file watcher left."""
+    try:
+        m = Gio.File.new_for_path(str(path)).monitor(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        m.connect("changed", lambda *_: act())
+        return m
+    except GLib.Error:
+        def seen():
+            try:
+                newest = [path.stat().st_mtime_ns] + ([f.stat().st_mtime_ns for f in path.iterdir()] if path.is_dir() else [])
+            except OSError:
+                return None
+            return max(newest)
+        last = [seen()]
+
+        def look():
+            now = seen()
+            if now != last[0]:
+                last[0] = now
+                act()
+            return True
+        return GLib.timeout_add(1000, look)
+
+
+# ---- dictations
+
+class Dictation:
+    def __init__(self, d):
+        self.id = d["id"]
+        self.raw = d.get("raw_text") or ""
+        self.wrote = d.get("text") or ""
+        self.text = d.get("corrected_text") if d.get("corrected_text") is not None else self.wrote
+        self.start = dt.datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", d["ts_start"])).astimezone()
+        self.day = self.start.date()
+        self.seconds = (d.get("audio_ms") or 0) / 1000
+        self.outcome = d.get("outcome")
+        self.copied_only = bool((d.get("output") or {}).get("fell_back"))
+        self.words = len(self.text.split())
+
+    def names_fixed(self):
+        """[(first word, last word + 1, what was heard)] for names it corrected, not commas or capitals."""
+        a, b = self.raw.split(), self.text.split()
+        out = []
+        m = difflib.SequenceMatcher(None, [plain(w) for w in a], [plain(w) for w in b], autojunk=False)
+        for op, i1, i2, j1, j2 in m.get_opcodes():
+            if op == "replace":
+                out.append((j1, j2, " ".join(a[i1:i2]).strip(" ,.")))
+        return out
+
+
+def dictations():
+    out = []
+    for f in sorted(HISTORY.glob("*.jsonl")):
+        with open(f, encoding="utf-8") as lines:
+            for line in lines:
+                try:
+                    d = Dictation(json.loads(line))
+                except (ValueError, KeyError):
+                    continue
+                if d.outcome != "cancelled":
+                    out.append(d)
+    return sorted(out, key=lambda d: d.start, reverse=True)
+
+
+# ---- names
+
+def names():
+    """{name: [heard, ...]} in the order of the file."""
+    out = {}
+    try:
+        lines = TERMS.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        if line.strip() and not line.lstrip().startswith("#"):
+            name, _, heard = line.partition("=")
+            out[name.strip()] = [h.strip() for h in heard.split(",") if h.strip()]
+    return out
+
+
+def save_name(name, heard, old=None):
+    """Adds or changes one name; every other line of the file stays as it is."""
+    name = " ".join(name.replace("=", " ").replace(",", " ").split())
+    heard = list(dict.fromkeys(h for h in heard if h and h.lower() != name.lower()))
+    line = f"{name} = {', '.join(heard)}" if heard else name
+    lines = TERMS.read_text(encoding="utf-8").splitlines() if TERMS.exists() else []
+    target = (old or name).lower()
+    for i, text in enumerate(lines):
+        if not text.lstrip().startswith("#") and text.partition("=")[0].strip().lower() == target:
+            lines[i] = line
+            break
+    else:
+        lines.append(line)
+    write(TERMS, "\n".join(lines) + "\n")
+
+
+def teach(name, heard):
+    known = {n.lower(): (n, h) for n, h in names().items()}
+    clean = " ".join(re.sub(r"[^\w\s'’-]", " ", heard).split()).lower()
+    first, already = known.get(name.strip().lower(), (name.strip(), []))
+    save_name(first, already + ([clean] if clean else []))
+    return first, clean
+
+
+def remove_name(name):
+    lines = TERMS.read_text(encoding="utf-8").splitlines()
+    keep = [t for t in lines if t.lstrip().startswith("#") or t.partition("=")[0].strip() != name]
+    write(TERMS, "\n".join(keep) + "\n")
+
+
+_english = None
+
+
+def everyday(text):
+    """True when every word is ordinary English, so teaching it changes normal sentences too."""
+    global _english
+    if _english is None:
+        try:
+            with open("/usr/share/dict/words", encoding="utf-8") as f:
+                _english = {w.strip() for w in f if w[:1].islower()}
+        except OSError:
+            _english = set()
+    words = [plain(w) for w in text.split() if plain(w)]
+    return len(words) == 1 and words[0] in _english
+
+
+# ---- settings
+
+def config():
+    try:
+        return tomllib.loads(CONFIG.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+
+
+def state():
+    try:
+        return (RUN / "state").read_text().strip() or "idle"
+    except OSError:
+        return "off"
+
+
+_restart = 0
+
+
+def restart(done=None):
+    """Settings are read at start. Waits for a dictation in progress to end first."""
+    global _restart
+    if _restart:
+        GLib.source_remove(_restart)
+
+    def tick():
+        global _restart
+        if state() not in ("idle", "off", "stopped"):
+            return True
+        _restart = 0
+        run(["systemctl", "--user", "restart", "voxtype"], done)
+        return False
+    _restart = GLib.timeout_add(700, tick)
+
+
+def setting(key, value, done=None):
+    def after(ok, out):
+        if ok:
+            restart()
+        if done:
+            done(ok, out)
+    if value is None:
+        run([VOXTYPE, "config", "unset", key], after)
+    else:
+        run([VOXTYPE, "config", "set", key, str(value).lower() if isinstance(value, bool) else str(value)], after)
+
+
+def models():
+    out = []
+    for f in sorted((HOME / ".local/share/voxtype/models").glob("*.gguf")):
+        for start, (engine, label) in MODELS.items():
+            if f.name.startswith(start):
+                out.append((engine, f.name, label))
+    return out
+
+
+def microphones():
+    try:
+        r = subprocess.run(["pactl", "-f", "json", "list", "sources"], capture_output=True, text=True, timeout=4)
+        found = [(s["name"], s["description"]) for s in json.loads(r.stdout) if not s["name"].endswith(".monitor")]
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        found = []
+    return [(n, "OBS output" if n == "Virtual-Mic-Source" else d) for n, d in found if "Loopback" not in d]
+
+
+def microphone():
+    try:
+        m = re.search(r"^Environment=PIPEWIRE_NODE=(\S+)", UNIT.read_text(), re.M)
+    except OSError:
+        return None
+    return m.group(1) if m else None
+
+
+def set_microphone(name):
+    if not re.fullmatch(r"[\w.\-:]+", name):
+        return
+    if not UNIT.exists():
+        return
+    text, line = UNIT.read_text(), f"Environment=PIPEWIRE_NODE={name} PULSE_SOURCE={name}"
+    if microphone():
+        text = re.sub(r"^Environment=PIPEWIRE_NODE=.*$", line, text, flags=re.M)
+    else:
+        text = text.replace("[Service]\n", f"[Service]\n{line}\n", 1)
+    write(UNIT, text)
+    run(["systemctl", "--user", "daemon-reload"], lambda ok, out: restart())
+
+
+def shortcut_path():
+    """The desktop shortcut that starts a dictation; a free place for it when there is none yet."""
+    paths = Gio.Settings.new(KEYS).get_strv("custom-keybindings")
+    for path in paths:
+        if "voxtype record toggle" in Gio.Settings.new_with_path(KEYS + ".custom-keybinding", path).get_string("command"):
+            return path
+    n = 0
+    while f"{KEY_DIR}custom{n}/" in paths:
+        n += 1
+    return f"{KEY_DIR}custom{n}/"
+
+
+def shortcut_settings():
+    return Gio.Settings.new_with_path(KEYS + ".custom-keybinding", shortcut_path())
+
+
+def set_shortcut(accel):
+    path, s = shortcut_path(), shortcut_settings()
+    s.set_string("name", "Wordkeep")
+    s.set_string("command", f"{VOXTYPE} record toggle")
+    s.set_string("binding", accel)
+    keys = Gio.Settings.new(KEYS)
+    paths = keys.get_strv("custom-keybindings")
+    if path not in paths:
+        keys.set_strv("custom-keybindings", paths + [path])
+
+
+def shortcut_taken(accel):
+    """The name of what already uses these keys, or None."""
+    source = Gio.SettingsSchemaSource.get_default()
+    for sid in ("org.gnome.desktop.wm.keybindings", "org.gnome.shell.keybindings", "org.gnome.mutter.keybindings", KEYS,
+                "org.gnome.mutter.wayland.keybindings"):
+        schema = source.lookup(sid, True)
+        if not schema:
+            continue
+        s = Gio.Settings.new(sid)
+        for key in schema.list_keys():
+            v = s.get_value(key)
+            if v.get_type_string() == "as" and key != "custom-keybindings" and \
+                    accel.lower() in (x.lower().replace("<primary>", "<control>") for x in v.unpack()):
+                return key.replace("-", " ")
+    ours = shortcut_path()
+    for path in Gio.Settings.new(KEYS).get_strv("custom-keybindings"):
+        if path != ours:
+            s = Gio.Settings.new_with_path(KEYS + ".custom-keybinding", path)
+            if s.get_string("binding").lower().replace("<primary>", "<control>") == accel.lower():
+                return s.get_string("name")
+    return None
+
+
+def overlay_on():
+    return OVERLAY in Gio.Settings.new("org.gnome.shell").get_strv("enabled-extensions")
+
+
+def set_overlay(on):
+    s = Gio.Settings.new("org.gnome.shell")
+    now = [x for x in s.get_strv("enabled-extensions") if x != OVERLAY]
+    s.set_strv("enabled-extensions", now + ([OVERLAY] if on else []))
+
+
+def prefs():
+    try:
+        return json.loads(PREFS.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def set_pref(key, value):
+    write(PREFS, json.dumps({**prefs(), key: value}))

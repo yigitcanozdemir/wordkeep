@@ -1,0 +1,13 @@
+.dictation-bar-box { background-color: #0E1012; border: 1px solid rgba(255,255,255,0.10); border-radius: 18px; padding: 7px; spacing: 6px; color: #ffffff; font-family: "Mona Sans", sans-serif; box-shadow: 0 10px 28px rgba(0,0,0,0.38); }
+.dictation-block { border-radius: 12px; height: 44px; padding: 0 16px; spacing: 14px; }
+.dictation-block.live { background-color: #1E46FF; color: #ffffff; }
+.dictation-block.write { background-color: #C9BBFF; color: #1D1147; }
+.dictation-block.note { background-color: #FFD61F; color: #1C1600; }
+.dictation-clock { font-size: 19px; font-weight: 700; min-width: 46px; }
+.dictation-text { font-size: 16px; font-weight: 700; }
+.dictation-level { background-color: #ffffff; border-radius: 2px; width: 4px; }
+.dictation-button { border-radius: 12px; width: 44px; height: 44px; color: rgba(255,255,255,0.66); }
+.dictation-button:hover { background-color: rgba(255,255,255,0.12); color: #ffffff; }
+.dictation-button.stop { background-color: #ffffff; color: #0E1012; }
+.dictation-button.stop:hover { background-color: #E4E7EA; color: #0E1012; }
+.dictation-stop-mark { background-color: #0E1012; border-radius: 3px; width: 14px; height: 14px; }

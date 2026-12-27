@@ -1,0 +1,9 @@
+{
+  "uuid": "wordkeep@wordkeep.local",
+  "name": "Wordkeep",
+  "description": "Shows when Wordkeep is listening or writing. Drawn by the shell, so it is never tiled.",
+  "shell-version": [
+    "50"
+  ],
+  "version": 1
+}
