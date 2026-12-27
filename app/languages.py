@@ -85,6 +85,12 @@ def online(c=None):
     return current(c)[0] == "online", tidies(c=c) and models.tidy()["kind"] == "online"
 
 
+def tidy_now(c=None):
+    """The clean-up is on, off, or None: another program tidies, which the person set up in Voxtype and which stays."""
+    command = (c if c is not None else store.config()).get("output", {}).get("post_process", {}).get("command")
+    return None if command and "cleanup.py" not in command else bool(command)
+
+
 def tidying(on, done):
     """The clean-up on or off, in every language at hand."""
     first, *rest = store.pair()
@@ -99,7 +105,9 @@ def cleanup(code):
 
 def plain_changes(code, m, tidy):
     """The first language is the engine's own setup."""
-    changes = [("engine", m.engine), (f"{m.engine}.model", m.name), ("text.language", code), ("output.post_process.command", cleanup(code) if tidy else None)]
+    changes = [("engine", m.engine), (f"{m.engine}.model", m.name), ("text.language", code)]
+    if tidy is not None:
+        changes.append(("output.post_process.command", cleanup(code) if tidy else None))
     if m.engine != "parakeet":  # it finds the language by itself and has no setting for it
         changes.append((f"{m.engine}.language", code))
     return changes + ([("whisper.mode", "local")] if m.engine == "whisper" else [])
@@ -127,7 +135,7 @@ def choose(first, second, chosen, done):
         if chosen.get(code) and not chosen[code].installed:
             done(False, tr("{model} is not downloaded yet", model=chosen[code].title))
             return
-    tidy = tidies(old[0])  # one switch for all languages, and it stays as the person left it
+    tidy = tidy_now()  # one switch for all languages, and it stays as the person left it
     changes = plain_changes(first, chosen[first], tidy) if chosen.get(first) else []
     changes += [(f"profiles.{store.profile(code)}", None) for code in old[1:] if code != second]
     changes += profile_changes(second, chosen[second], tidy) if second else []

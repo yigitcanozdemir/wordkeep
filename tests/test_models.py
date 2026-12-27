@@ -1,4 +1,6 @@
 """Choosing models, without an engine, a key or the network."""
+import io
+import json
 import os
 import sys
 import tempfile
@@ -62,6 +64,18 @@ class Promises(unittest.TestCase):
             named = dict(m.online_changes(o, keyed=True)).get("whisper.remote_api_key_file")
             self.assertEqual(named, str(m.KEYS / "custom") if o.id == "custom" else None, o.id)
 
+    def test_the_app_and_the_clean_up_know_the_same_addresses(self):
+        text = (Path(__file__).resolve().parents[1] / "cleanup/cleanup.py").read_text()
+        for o in m.ONLINE:
+            self.assertEqual(bool(o.api), f'"{o.id}": "{o.api}"' in text, o.id)
+
+    def test_models_that_run_elsewhere_are_not_on_this_computer(self):
+        found = {"models": [{"name": "qwen3.5:4b", "size": 1}, {"name": "big:120b-cloud", "size": 1}, {"name": "mine", "remote_host": "https://ollama.com", "size": 1}]}
+        opener = mock.Mock()
+        opener.open.return_value = mock.MagicMock(__enter__=lambda _s: io.BytesIO(json.dumps(found).encode()))
+        with mock.patch.object(m.urllib.request, "build_opener", return_value=opener):
+            self.assertEqual(m.ollama_models(), [("qwen3.5:4b", 1)])
+
     def test_a_key_is_never_sent_without_encryption_across_the_internet(self):
         own = next(o for o in m.ONLINE if o.id == "custom")
         said = []
@@ -69,8 +83,26 @@ class Promises(unittest.TestCase):
         self.assertEqual(said, [False])
         for good in ("https://example.com/v1", "http://localhost:8080", "http://192.168.1.9:8000/v1", "http://[::1]:80"):
             self.assertTrue(m.safe_address(good), good)
-        for bad in ("http://10.evil.com", "http://192.168.1.9.evil.com", "http://8.8.8.8", "ftp://localhost", "localhost", ""):
+        for bad in ("http://10.evil.com", "http://192.168.1.9.evil.com", "http://8.8.8.8", "ftp://localhost", "localhost", "", "https://me:secret@example.com/v1", "https://example.com/v1?key=secret"):
             self.assertFalse(m.safe_address(bad), bad)
+
+
+class Leftovers(unittest.TestCase):
+    def test_a_stopped_download_can_be_seen_and_deleted(self):
+        w = next(x for x in m.LOCAL if x.name == "small")
+        self.assertEqual((w.part.name, m.begun(w)), (".ggml-small.bin.part", 0))
+        w.part.parent.mkdir(parents=True, exist_ok=True)
+        w.part.write_bytes(b"12345")
+        self.assertEqual(m.begun(w), 5)
+        self.assertTrue(m.remove(w))
+        self.assertFalse(w.part.exists())
+
+    def test_ollama_frees_the_memory_of_a_model_that_is_not_used_any_more(self):
+        old = {"kind": "ollama", "model": "qwen3.5:4b"}
+        for now, asked in (({"kind": "own", "model": "x"}, 1), ({"kind": "ollama", "model": "other"}, 1), (old, 0)):
+            with mock.patch.object(m, "tidy", return_value=now), mock.patch.object(m.urllib.request, "build_opener") as opener:
+                m.let_go(old)
+            self.assertEqual(opener.return_value.open.call_count, asked)
 
 
 class Settings(unittest.TestCase):
@@ -88,9 +120,10 @@ class Settings(unittest.TestCase):
             restart.assert_not_called()
         self.assertEqual(m.store.CONFIG.read_text(), before)
 
-    def test_what_was_never_there_or_is_set_again_is_fine(self):
+    def test_what_was_never_there_is_fine(self):
         with mock.patch.object(m, "_run", return_value=(False, "", "no")), mock.patch.object(m, "_restart", return_value=True):
             self.assertTrue(m._apply([("profiles.wordkeep-tr", None)], False)[0])
+            self.assertFalse(m._apply([("whisper", None), ("whisper.mode", "local")], False)[0])  # still there, so old parts would stay
         self.assertTrue(m._set(m.store.CONFIG, "whisper.mode"))
         self.assertFalse(m._set(m.store.CONFIG, "whisper.mode.more"))
 
@@ -110,6 +143,17 @@ class Settings(unittest.TestCase):
         self.assertIsNone(file("", "https://mine.example:8443/v1"))
         self.assertIsNotNone(file("", "https://mine.example/v2"))
         self.assertIsNotNone(file("new", "https://other.example/v1"))
+
+    def test_a_key_that_could_not_be_removed_keeps_its_owner(self):
+        own = next(o for o in m.ONLINE if o.id == "custom")
+        m.KEYS.mkdir(exist_ok=True)
+        (m.KEYS / "custom").write_text("secret")
+        self.addCleanup((m.KEYS / "custom").unlink, missing_ok=True)
+        m.store.set_pref("server", "https://mine.example/v1")
+        with mock.patch.object(m, "_apply", return_value=(True, "")), mock.patch.object(m, "_run", return_value=(False, "", "")), \
+                mock.patch.object(m, "background", lambda work, done: done(*work())):
+            m.use_online(own, "", "", "https://other.example/v1", lambda *_: None)
+        self.assertFalse(m.key_fits("https://other.example/v1"))
 
 
 class Errors(unittest.TestCase):

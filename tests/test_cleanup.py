@@ -1,9 +1,14 @@
 """The promise of the clean-up: it never puts words in your mouth. No model is needed here."""
+import os
 import sys
+import tempfile
 import time
 import unittest
 from unittest import mock
 from pathlib import Path
+
+_home = tempfile.TemporaryDirectory()
+os.environ["HOME"] = _home.name  # never the names and choices of the person who runs this
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cleanup"))
 import cleanup as c  # noqa: E402
@@ -17,6 +22,27 @@ class Judging(unittest.TestCase):
         with mock.patch.object(c, "chat", return_value="NAME") as chat, mock.patch.object(c, "CHOICE", {"kind": "own", "judges": ["tr"]}):
             self.assertEqual(c.where_it_fits("We can still win", maybe, time.monotonic() + 3), "We can still win")
         chat.assert_not_called()
+
+
+class WhatIsSent(unittest.TestCase):
+    def test_without_a_choice_nobody_is_asked(self):
+        self.assertEqual(c.CHOICE, {"kind": "rules"})
+        with mock.patch.object(c, "chat") as chat:
+            c.ask("So um yes", ["Maya"])
+        chat.assert_not_called()
+
+    def test_a_service_gets_only_the_names_that_may_be_in_the_sentence(self):
+        with mock.patch.object(c, "CHOICE", {"kind": "online", "service": "groq", "model": "x"}), mock.patch.object(c, "chat", return_value="") as chat:
+            c.ask("Move it to hetzna now", ["Hetzner", "Maya", "Claude Code"])
+        prompt = chat.call_args.args[0][0]["content"]
+        self.assertIn("Hetzner", prompt)
+        self.assertNotIn("Maya", prompt)
+        self.assertNotIn("Claude", prompt)
+
+    def test_only_known_services_have_an_address(self):
+        with mock.patch.object(c, "CHOICE", {"kind": "online", "service": "../groq", "url": "https://elsewhere.example", "model": "x"}), \
+                mock.patch.object(c, "open", mock.mock_open(read_data="key"), create=True), self.assertRaises(KeyError):
+            c.chat([], 1, 1)
 
 
 class KeepsYourWords(unittest.TestCase):
@@ -43,6 +69,21 @@ class KeepsYourWords(unittest.TestCase):
 
     def test_a_service_cannot_send_the_key_elsewhere(self):
         self.assertIsNone(c.Stay().redirect_request(None, None, 302, "", {}, "https://elsewhere.example"))
+
+    def test_numbers_and_signs_stay(self):
+        for said, tidy in (("The dose is 1.5 mg", "The dose is 15 mg"), ("We will pay -50", "We will pay 50"), ("We will pay - 50", "We will pay 50"), ("about 50 % of it", "about 50 of it"),
+                           ("about 50% of it", "about 50 of it"), ("write it in C++ today", "write it in C today"), ("at 10:30 or 1,000", "at 1030 or 1.000")):
+            self.assertEqual(c.merge(said, tidy, NAMES), said)
+        self.assertEqual(c.merge("so at 10:30 we pay 1.5", "So, at 10:30, we pay 1.5.", NAMES), "So, at 10:30, we pay 1.5.")
+        self.assertEqual(c.merge("ask gpt4 now", "Ask GPT-4 now", {"gpt4"}), "Ask GPT-4 now")
+
+    @unittest.skipUnless(c.ORDINARY, "needs /usr/share/dict/words")
+    def test_an_apostrophe_can_make_another_word(self):
+        self.assertEqual(c.merge("they were late", "They we're late", NAMES), "They were late")
+        self.assertEqual(c.merge("i dont know", "I don't know.", NAMES), "I don't know.")
+
+    def test_signs_nobody_can_see_are_left_out(self):
+        self.assertEqual(c.merge("send it to claude code", "Send it\u202e to Claude\u200b Code", NAMES), "Send it to Claude Code")
 
     def test_fillers_go(self):
         self.assertEqual(c.merge("so um I agree", "So I agree.", NAMES), "So I agree.")

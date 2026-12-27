@@ -64,6 +64,14 @@ class ModelsPage(Gtk.Box):
     def fact(self, icon, text):
         return box(Icon(icon, 15), label(text, "small"), gap=5, classes=("sub",))
 
+    def half(self, m, remove=models.remove):
+        """(what a stopped download has, a button that deletes it), or nothing."""
+        have = models.begun(m)
+        if not have:
+            return [], ()
+        bin = button("", lambda: self.ask_delete(bin, m, remove, have), icon="bin", tip=tr("Delete {model}", model=m.title))
+        return [label(tr("{at} of {all}", at=models.size(have), all=models.size(m.size)), "sub", "small")], (bin,)
+
     def sign(self, icon):
         return Icon(icon, 22)
 
@@ -114,7 +122,8 @@ class ModelsPage(Gtk.Box):
         if self.busy is m:
             return self.cell(logo, m.title, facts, Gtk.Spinner(spinning=True), None, tr("Switching"))
         if not m.installed:
-            return self.cell(logo, m.title, facts, self.sign("download"), lambda _b: self.download(m), tr("{about}. Download", about=tr(m.about)))
+            some, bin = self.half(m)
+            return self.cell(logo, m.title, some or facts, self.sign("download"), lambda _b: self.download(m), tr("{about}. Download", about=tr(m.about)), bin)
         if m is now:
             return self.cell(logo, m.title, facts, self.chosen(), None, tr("{about}. In use", about=tr(m.about)))
         bin = button("", lambda: self.ask_delete(bin, m), icon="bin", tip=tr("Delete {model}", model=m.title))
@@ -167,13 +176,13 @@ class ModelsPage(Gtk.Box):
         models.Download(m, done)
         self.draw()
 
-    def ask_delete(self, parent, m, remove=models.remove):
+    def ask_delete(self, parent, m, remove=models.remove, frees=0):
         def yes():
             p.popdown()
             remove(m)
             self.draw()
         p = self.win.pop(parent, box(label(tr("Delete {model}? You can download it again.", model=m.title), wrap=True, max_width_chars=28),
-                                     button(tr("Delete, frees {size}", size=models.size(m.size)), yes, "btn", "bad"), vertical=True, gap=14, classes=("form",)))
+                                     button(tr("Delete, frees {size}", size=models.size(frees or m.size)), yes, "btn", "bad"), vertical=True, gap=14, classes=("form",)))
 
     def online_form(self, parent, o):
         has, c = models.has_key(o), store.config()
@@ -257,7 +266,8 @@ class ModelsPage(Gtk.Box):
                 self.draw()
                 if ok or message:
                     self.win.say(tr("{model} is ready", model=m.title) if ok else message)
-            return self.cell(logo, m.title, facts, self.sign("download"), lambda _b: (tidy.Download(m, got), self.draw()), tr("{about}. Download", about=tr(m.about)))
+            some, bin = self.half(m, tidy.remove)
+            return self.cell(logo, m.title, some or facts, self.sign("download"), lambda _b: (tidy.Download(m, got), self.draw()), tr("{about}. Download", about=tr(m.about)), bin)
         if mine:
             return self.cell(logo, m.title, facts, self.chosen(), None, tr("{about}. In use", about=tr(m.about)))
         bin = button("", lambda: self.ask_delete(bin, m, tidy.remove), icon="bin", tip=tr("Delete {model}", model=m.title))

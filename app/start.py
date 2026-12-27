@@ -62,7 +62,7 @@ def write_settings(engine, model, code="en"):
     """The settings and an empty list of names. Tidying starts with simple rules, which need no other program."""
     store.CONFIG.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if not store.TERMS.exists():
-        store.TERMS.write_text("# One name a line. After = come the ways it is misheard, with commas between.\n", encoding="utf-8")
+        store.write(store.TERMS, "# One name a line. After = come the ways it is misheard, with commas between.\n")
     if "cleanup" not in store.prefs():
         store.set_pref("cleanup", {"kind": "rules"})
     if code != "en":

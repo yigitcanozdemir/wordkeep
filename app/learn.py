@@ -3,15 +3,14 @@
 A recording exists only until it is turned into text. What is kept is the words the speech model wrote.
 """
 import os
-import re
 import struct
 import subprocess
 import tempfile
 import threading
 from pathlib import Path
 
+import models
 import store
-from words import tr
 
 SENTENCES = {
     "en": ("I talked about {} yesterday.", "We really like {} here.", "Tell me more about {} please."),
@@ -25,12 +24,16 @@ def sentences():
     return SENTENCES.get(store.language(), ("{}",) * 3)
 
 
-def heard(sentence, text, name):
+def heard(sentence, text, name, code=None):
     """What was written where the name was: "" when it was right, None when the sentence is not clear enough to tell."""
-    before, after = ([store.plain(w) for w in part.split() if store.plain(w)] for part in sentence.split("{}"))
-    words = [store.plain(w) for w in text.split() if store.plain(w)]
+    code = code or store.language()
+
+    def plain(word):
+        return store.plain(word, code)
+    before, after = ([plain(w) for w in part.split() if plain(w)] for part in sentence.split("{}"))
+    words = [plain(w) for w in text.split() if plain(w)]
     if not before and not after:
-        right = "".join(words) == "".join(store.plain(w) for w in name.split())
+        right = "".join(words) == "".join(plain(w) for w in name.split())
         return "" if right else " ".join(words) if 0 < len(words) <= 5 else None
     # A word or two around the name may be misheard as well, so look near the place where it should be.
     start = next((i + 1 for i in range(max(0, len(before) - 2), min(len(words), len(before) + 1)) if words[i] == before[-1]), None)
@@ -40,7 +43,7 @@ def heard(sentence, text, name):
     if end is None or end - start > 5:
         return None
     middle = words[start:end]
-    return "" if "".join(middle) == "".join(store.plain(w) for w in name.split()) else " ".join(middle)
+    return "" if "".join(middle) == "".join(plain(w) for w in name.split()) else " ".join(middle)
 
 
 def sort(forms, code=None):
@@ -76,7 +79,7 @@ class Recording:
         source = store.microphone()
         env = {**os.environ, **({"PULSE_SOURCE": source} if source else {})}
         try:
-            self.proc = subprocess.Popen(["parecord", "--channels=1", "--rate=16000", "--format=s16le", "--file-format=wav", path], env=env,
+            self.proc = subprocess.Popen(["timeout", "60", "parecord", "--channels=1", "--rate=16000", "--format=s16le", "--file-format=wav", path], env=env,
                                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             self.path.unlink(missing_ok=True)
@@ -113,11 +116,7 @@ class Recording:
             if self.proc.poll() is None:
                 self.proc.terminate()
             self.proc.wait(timeout=5)
-            r = subprocess.run([store.VOXTYPE, "-q", *self.engine, "transcribe", str(self.path)], capture_output=True, text=True, timeout=60)
-            if r.returncode:
-                raise RuntimeError((r.stderr.strip().splitlines() or [tr("The speech model did not answer")])[-1][:140])
-            # The command says what it does first; the text follows after an empty line.
-            return re.split(r"\n\s*\n", r.stdout.strip())[-1].strip()
+            return models.transcribe(self.path, self.engine)
         finally:
             self.drop()
 

@@ -3,6 +3,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
+import languages  # noqa: E402
 import learn  # noqa: E402
 import models  # noqa: E402
 import store  # noqa: E402
@@ -17,6 +18,7 @@ class ReadPage(Gtk.Box):
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.win, self.recording, self.timer, self.chosen = win, None, 0, []
+        self.online = False  # this round goes to a service, also when the language is swapped meanwhile
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self.key)
         self.add_controller(keys)
@@ -48,7 +50,7 @@ class ReadPage(Gtk.Box):
         if store.state() not in ("idle", "off", "stopped"):
             self.win.say(tr("Finish your dictation first"))
             return
-        self.code, self.engine = store.language(), store.engine_words()
+        self.code, self.engine, self.online = store.language(), store.engine_words(), languages.online()[0]
         self.steps = [(name, s) for name in self.chosen for s in learn.sentences()]
         self.at, self.waiting, self.failed = 0, 0, ""
         self.forms, self.unclear = {name: [] for name in self.chosen}, []
@@ -108,7 +110,7 @@ class ReadPage(Gtk.Box):
             return False  # from a round that was stopped
         self.waiting -= 1
         name, sentence = step
-        form = learn.heard(sentence, text, name) if text is not None else None
+        form = learn.heard(sentence, text, name, self.code) if text is not None else None
         if form is None:
             self.unclear.append(step)
             self.failed = self.failed or why
@@ -135,11 +137,18 @@ class ReadPage(Gtk.Box):
         if self.recording:
             self.recording.drop()
         self.timer, self.recording, self.steps = 0, None, []
+        self.offline()
+
+    def offline(self):
+        if self.online:
+            self.online = False
+            self.win.show_model()
 
     # ---- what was learned
 
     def show_result(self):
         empty(self)
+        self.offline()
         self.append(label(tr("How your names came out"), "h1", wrap=True))
         judge, self.meaning = models.judges(self.code), {}
         rows = box(vertical=True, margin_top=20)

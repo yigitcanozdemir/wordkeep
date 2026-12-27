@@ -72,7 +72,7 @@ class Models(Base):
 class Tidying(Base):
     """The switch stays as the person left it, whatever else they change."""
     def changes(self, first, second, chosen, on):
-        store.write(store.CONFIG, '[output.post_process]\ncommand = "x"\n' if on else "")
+        store.write(store.CONFIG, '[output.post_process]\ncommand = "cleanup.py"\n' if on else "")
         self.addCleanup(store.CONFIG.unlink, missing_ok=True)
         with mock.patch.object(models, "_apply", return_value=(True, "")) as apply, mock.patch.object(models, "background", lambda work, done: done(*work())), \
                 mock.patch.object(models.Local, "installed", True):
@@ -85,6 +85,13 @@ class Tidying(Base):
             c = self.changes("en", "tr", {"en": COHERE, "tr": QWEN}, on)
             self.assertEqual(bool(c["output.post_process.command"]), on)
             self.assertEqual("profiles.wordkeep-tr.post_process_command" in c, on)
+
+    def test_a_program_the_person_set_up_themselves_stays(self):
+        store.set_languages(["en"], "en")
+        store.write(store.CONFIG, '[output.post_process]\ncommand = "my-own-tool"\n')
+        self.addCleanup(store.CONFIG.unlink, missing_ok=True)
+        self.assertIsNone(languages.tidy_now())
+        self.assertNotIn("output.post_process.command", dict(languages.plain_changes("en", COHERE, None)))
 
     def test_one_language_is_set_for_its_new_model_too(self):
         store.set_languages(["tr"], "tr")
@@ -101,6 +108,13 @@ class Tidying(Base):
         self.assertEqual(languages.online(c), (False, False))
         store.set_languages(["en", "tr"], "en")
         self.assertEqual(languages.online(c), (True, True))
+
+
+class Reading(Base):
+    def test_a_local_second_language_never_goes_where_the_first_one_goes(self):
+        store.set_languages(["en", "tr"], "tr")
+        with mock.patch.object(store, "config", return_value={"whisper": {"mode": "remote"}, "profiles": {"wordkeep-tr": {"engine": "whisper", "model": "small", "language": "tr"}}}):
+            self.assertEqual(store.engine_words()[:2], ["--whisper-mode", "local"])
 
 
 class Swapping(Base):
@@ -153,6 +167,7 @@ class Heard(Base):
 
     def test_a_round_keeps_its_language_when_it_is_swapped(self):
         store.set_languages(["en", "tr"], "en")
+        self.assertEqual(learn.heard("Dün {} hakkında konuştuk.", "Dün Ilık hakkında konuştuk.", "Docker", "tr"), "ılık")
         self.assertEqual(learn.keep("docker", ["dokır"], "containers", "tr"), 1)
         self.assertEqual((store.TERMS.parent / "terms.tr.txt").read_text(), "Docker = dokır?\n")
         self.assertEqual(store.names(), {"Docker": ["dokker"], "Postgres": []})
@@ -200,6 +215,7 @@ class Turkish(Base):
         hindi = cleanup("hi")
         self.assertEqual(hindi.merge("यह दिन है", "यह दान है", set()), "यह दिन है")
         self.assertEqual(hindi.apply_fixes("दिन", [("द", "Docker"), ("दि", "Docker")]), "दिन")
+        self.assertEqual(hindi.apply_fixes("प्रतिदिन दिन", [("दिन", "Docker")]), "प्रतिदिन Docker")
 
     def test_only_what_was_learned_in_turkish(self):
         (store.TERMS.parent / "terms.tr.txt").write_text("Docker = doktor?, dokır\n")

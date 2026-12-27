@@ -74,6 +74,14 @@ class Meaning(unittest.TestCase):
         s.remove_name("PostgreSQL")
         self.assertEqual(s.TERMS.read_text(), "# mine\nHetzner = hats nur\n")
 
+    def test_new_files_are_private_and_old_ones_keep_their_permissions(self):
+        f = s.TERMS.with_name("fresh")
+        s.write(f, "a")
+        self.assertEqual(f.stat().st_mode & 0o777, 0o600)
+        f.chmod(0o640)
+        s.write(f, "b")
+        self.assertEqual((f.stat().st_mode & 0o777, f.read_text(), len(list(f.parent.glob(".fresh*")))), (0o640, "b", 0))
+
     @unittest.skipUnless(s.everyday("grass"), "needs /usr/share/dict/words")
     def test_everyday_words_are_careful_only_with_a_meaning(self):
         s.teach("Claude Code", "cloud code", "a coding assistant")

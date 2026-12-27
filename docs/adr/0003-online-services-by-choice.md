@@ -21,4 +21,6 @@ Wordkeep works on the computer by default and never suggests an online service. 
 
 - Services that rewrite text or stream live are set not to. See `ONLINE` in `app/models.py`.
 - A key is stored once, readable only by its owner, and is used for that service alone.
+- An online clean-up gets the text and only those listed names that sound like something in it, never the whole list.
+- A key goes to the address of its service, which stands in the code, and never follows a redirect. The key of a person's own server belongs to that address.
 - A person's own server needs https, unless it is in their own network.
