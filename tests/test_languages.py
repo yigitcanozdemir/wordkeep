@@ -194,6 +194,26 @@ class Resting(Base):
         back.assert_called_once()
         self.assertFalse(store.rests())
 
+    def test_settings_that_cannot_be_written_still_bring_the_engine_back(self):
+        store.set_languages(["en"], "en")
+        store.set_pref("free_memory", False)
+        store.write(store.CONFIG, 'engine = "cohere"\n')
+        self.addCleanup(store.CONFIG.unlink, missing_ok=True)
+        said = []
+        with mock.patch.object(models, "_applied", return_value=(True, "")), mock.patch.object(models, "background", lambda work, done: done(*work())), \
+                mock.patch.object(models, "put_back", return_value=True) as back, mock.patch.object(store, "set_pref", side_effect=OSError("full")):
+            languages.free_memory(True, lambda ok, _why: said.append(ok))
+        back.assert_called_once()
+        self.assertEqual(said, [False])
+
+    def test_an_ollama_model_that_stays_is_said(self):
+        store.set_languages(["en"], "en")
+        store.set_pref("cleanup", {"kind": "ollama", "model": "x"})
+        self.addCleanup(store.set_pref, "cleanup", {"kind": "rules"})
+        for gone in (True, False):
+            with mock.patch.object(models, "ollama_rests", return_value=gone):
+                self.assertEqual(self.switch(True, 'engine = "cohere"\n')[0], gone)
+
     def test_the_clean_up_model_sleeps_only_then(self):
         for on in (True, False):
             store.set_pref("free_memory", on)

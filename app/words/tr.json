@@ -178,6 +178,7 @@
   "All deleted": "Hepsi silindi",
   "Could not delete them": "Silinemedi",
   "That did not work, and the old settings could not be put back. Please start Wordkeep again": "Olmadı, eski ayarlar da geri yüklenemedi. Lütfen Wordkeep'i yeniden başlat",
+  "Ollama did not answer, so nothing was changed": "Ollama yanıt vermedi, hiçbir şey değişmedi",
   "Free memory when not in use": "Kullanmadığında belleği boşalt",
   "Models load again while you talk. With some, your text comes a few seconds later": "Modeller sen konuşurken yeniden yüklenir. Bazılarında yazı birkaç saniye geç gelebilir",
   "Look": "Görünüm",

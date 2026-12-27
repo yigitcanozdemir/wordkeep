@@ -159,16 +159,17 @@ def free_memory(on, done):
         try:
             store.set_pref("free_memory", on)
             if not own or tidy.start(own):
-                if now["kind"] == "ollama" and on:
-                    models.ollama_rests(now["model"])
-                return True, ""
+                if now["kind"] != "ollama" or not on or models.ollama_rests(now["model"]):
+                    return True, ""
+                why = tr("Ollama did not answer, so nothing was changed")
         except OSError as e:
             why = str(e)[:140]
-        try:
-            store.set_pref("free_memory", was)
-            back = models.put_back(before) and (not own or tidy.start(own))
-        except OSError:
-            back = False
+        back = True
+        for step in (lambda: store.set_pref("free_memory", was) or True, lambda: models.put_back(before), lambda: not own or tidy.start(own)):
+            try:  # each one, also when another fails
+                back = step() and back
+            except OSError:
+                back = False
         if not back:
             return False, tr("That did not work, and the old settings could not be put back. Please start Wordkeep again")
         return False, why or tr("{model} did not start on this computer", model=own.title)

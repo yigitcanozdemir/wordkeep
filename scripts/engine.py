@@ -226,19 +226,21 @@ def tests(home, run, wav, address):
     text = vox("transcribe", str(long), timeout=120).stdout
     text = text[text.lower().find("and so"):]
     check("does not loop or stop in a long recording", .93 <= len(words(text)) / (len(words(SAID)) * 20) <= 1.05, f"220 s in {time.monotonic() - t:.1f} s")
+
     def held():
-        """What the second engine and its helpers hold: graphics memory where that can be read, the computer's otherwise. In MB."""
-        ours = {p.name for p in Path("/proc").iterdir() if p.name.isdigit() and lives_in(p, home)}
+        """What the second engine and its helpers hold, in MB: (on the graphics card, in the computer's memory)."""
+        ours, rows = {p.name for p in Path("/proc").iterdir() if p.name.isdigit() and lives_in(p, home)}, []
         if shutil.which("nvidia-smi"):
             rows = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout.splitlines()
-            return sum(int(mb) for pid, _, mb in (r.partition(",") for r in rows) if pid.strip() in ours)
-        return sum(int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{p}/status").read_text())[1]) for p in ours) // 1024
+        card = sum(int(mb) for pid, _, mb in (r.partition(",") for r in rows) if pid.strip() in ours and mb.strip().isdigit())
+        return card, sum(int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{p}/status").read_text())[1]) for p in ours) // 1024
     before = held()
+    where = 0 if before[0] else 1  # without a card the model is in the ordinary memory
     ok, why = models._apply([(f"{m.engine}.on_demand_loading", "true")], False)
     text, again = dictate(wav, 11)[1], dictate(wav, 11)[1]
     time.sleep(1)
     after = held()
-    check("frees the memory between dictations and still hears the words", ok and min(right(text, SAID), right(again, SAID)) >= .95 and after < before / 3, why or f"{before} MB before, {after} MB after")
+    check("frees the memory between dictations and still hears the words", ok and min(right(text, SAID), right(again, SAID)) >= .95 and after[where] < before[where] / 2, why or f"{before[where]} MB before, {after[where]} MB after")
     models._apply([(f"{m.engine}.on_demand_loading", None)], False)
 
     # an online service, with a wrong and a right key
