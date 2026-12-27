@@ -110,12 +110,15 @@ class Recording:
         for r in list(cls.pending):
             r.drop()
 
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.terminate()
+        self.proc.wait(timeout=5)
+
     def text(self):
         """Ends it and returns what the speech model wrote. Slow: not for the interface thread. The recording is always deleted."""
         try:
-            if self.proc.poll() is None:
-                self.proc.terminate()
-            self.proc.wait(timeout=5)
+            self.stop()
             return models.transcribe(self.path, self.engine)
         finally:
             self.drop()

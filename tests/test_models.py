@@ -61,8 +61,8 @@ class Promises(unittest.TestCase):
 
     def test_the_key_of_one_service_never_reaches_another(self):
         for o in m.ONLINE:
-            named = dict(m.online_changes(o, keyed=True)).get("whisper.remote_api_key_file")
-            self.assertEqual(named, str(m.KEYS / "custom") if o.id == "custom" else None, o.id)
+            named = dict(m.online_changes(o, key=m.KEYS / "x")).get("whisper.remote_api_key_file")
+            self.assertEqual(named, str(m.KEYS / "x") if o.id == "custom" else None, o.id)
 
     def test_the_app_and_the_clean_up_know_the_same_addresses(self):
         text = (Path(__file__).resolve().parents[1] / "cleanup/cleanup.py").read_text()
@@ -127,33 +127,30 @@ class Settings(unittest.TestCase):
         self.assertTrue(m._set(m.store.CONFIG, "whisper.mode"))
         self.assertFalse(m._set(m.store.CONFIG, "whisper.mode.more"))
 
-    def test_another_server_does_not_get_the_key(self):
+    def test_every_server_has_its_own_key(self):
         own = next(o for o in m.ONLINE if o.id == "custom")
-        m.KEYS.mkdir(exist_ok=True)
-        (m.KEYS / "custom").write_text("secret")
-        self.addCleanup((m.KEYS / "custom").unlink, missing_ok=True)
-        m.store.set_pref("server", "https://mine.example/v1")
+        self.addCleanup(lambda: [f.unlink() for f in m._own_keys()])
 
-        def file(key, address):
-            with mock.patch.object(m, "_apply", return_value=(False, "")) as apply, mock.patch.object(m, "_run", return_value=(True, "", "")), \
-                    mock.patch.object(m, "background", lambda work, done: done(*work())):
-                m.use_online(own, key, "", address, lambda *_: None)
-            return dict(apply.call_args.args[0])["whisper.remote_api_key_file"]
-        self.assertIsNone(file("", "https://other.example/v1"))
-        self.assertIsNone(file("", "https://mine.example:8443/v1"))
-        self.assertIsNotNone(file("", "https://mine.example/v2"))
-        self.assertIsNotNone(file("new", "https://other.example/v1"))
+        def use(key, address, works=True):
+            """The key the engine is told to use there, or None."""
+            seen = []
 
-    def test_a_key_that_could_not_be_removed_keeps_its_owner(self):
-        own = next(o for o in m.ONLINE if o.id == "custom")
-        m.KEYS.mkdir(exist_ok=True)
-        (m.KEYS / "custom").write_text("secret")
-        self.addCleanup((m.KEYS / "custom").unlink, missing_ok=True)
-        m.store.set_pref("server", "https://mine.example/v1")
-        with mock.patch.object(m, "_apply", return_value=(True, "")), mock.patch.object(m, "_run", return_value=(False, "", "")), \
-                mock.patch.object(m, "background", lambda work, done: done(*work())):
-            m.use_online(own, "", "", "https://other.example/v1", lambda *_: None)
-        self.assertFalse(m.key_fits("https://other.example/v1"))
+            def apply(changes, _test):
+                file = dict(changes)["whisper.remote_api_key_file"]
+                seen.append(Path(file).read_text() if file else None)
+                return works, "refused " + key
+            with mock.patch.object(m, "_apply", apply), mock.patch.object(m, "background", lambda work, done: done(*work())):
+                m.use_online(own, key, "", address, lambda ok, why: seen.append(why))
+            return seen
+        self.assertEqual(use("one", "https://mine.example/v1")[0], "one")
+        self.assertEqual(use("", "https://mine.example/v2")[0], "one")
+        self.assertEqual(use("two", "https://mine.example/v1", works=False), ["two", "refused …"])
+        self.assertEqual(use("", "https://mine.example/v1")[0], "one")
+        self.assertIsNone(use("", "https://other.example/v1", works=False)[0])
+        self.assertIsNone(use("", "https://mine.example:8443/v1")[0])
+        self.assertFalse(m.has_key(own))  # the server before is not used any more
+        use("three", "https://other.example/v1")
+        self.assertEqual([f.stat().st_mode & 0o777 for f in m._own_keys()], [0o600])
 
 
 class Errors(unittest.TestCase):

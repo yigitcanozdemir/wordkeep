@@ -335,7 +335,7 @@ class ModelsPage(Gtk.Box):
             d.listeners.append(ring.set)
             return self.cell(logo, m.title, facts, ring, lambda _b: d.stop(), tr("Stop the download"))
         if self.busy is m:
-            return self.cell(logo, m.title, facts, Gtk.Spinner(spinning=True), None, tr("Starting"))
+            return self.cell(logo, m.title, [label(tr("The first time takes half a minute"), "sub", "small")], Gtk.Spinner(spinning=True), None, tr("Starting"))
         if not m.installed or not tidy.PROGRAM.exists():
             def got(ok, message):
                 self.draw()

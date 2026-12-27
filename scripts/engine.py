@@ -230,7 +230,7 @@ def tests(home, run, wav, address):
     check("refuses a wrong key and changes nothing", not ok and conf.read_text() == before and not models.has_key(own), why)
     ok, why = online("good")
     check("switches to an online service", ok and models.current()[1] is own, why)
-    check("keeps the key private", models.has_key(own) and (models.KEYS / "custom").stat().st_mode & 0o77 == 0 and "good" not in conf.read_text())
+    check("keeps the key private", models.has_key(own) and models._own_keys()[0].stat().st_mode & 0o77 == 0 and "good" not in conf.read_text())
     check("dictates through it", dictate(wav, 11)[1].startswith("Hello from the test server"))
 
     # a model that cannot start

@@ -200,6 +200,8 @@ RuntimeDirectoryMode=0700
 UMask=0077
 NoNewPrivileges=yes
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
+# The graphics driver prepares itself for a model once, which takes up to half a minute. In its usual place games push that out again.
+Environment=__GL_SHADER_DISK_CACHE_PATH=%h/.cache/wordkeep __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1
 
 [Install]
 WantedBy=graphical-session.target
@@ -225,8 +227,9 @@ def ask(path, body=None, timeout=5):
 
 
 def start(m):
-    """Writes the service, starts it and waits until it has answered once: the first answer can take ten seconds."""
+    """Writes the service, starts it and waits until it has answered once: the very first answer can take half a minute."""
     UNIT.parent.mkdir(parents=True, exist_ok=True)
+    (store.HOME / ".cache/wordkeep").mkdir(parents=True, exist_ok=True)
     store.write(UNIT, SETTINGS.format(program=PROGRAM, model=m.file))
     models._run(["systemctl", "--user", "reset-failed", SERVICE])  # fails when it never failed
     if not all(models._run(["systemctl", "--user", *what])[0] for what in (["daemon-reload"], ["enable", SERVICE], ["restart", SERVICE])):

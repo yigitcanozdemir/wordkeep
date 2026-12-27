@@ -148,7 +148,7 @@ def _day(file):
     mark = (s.st_mtime_ns, s.st_size)
     if _days.get(file, (None,))[0] != mark:
         found = []
-        with (gzip.open if file.suffix == ".gz" else open)(file, "rt", encoding="utf-8") as lines:
+        with (gzip.open if file.suffix == ".gz" else open)(file, "rt", encoding="utf-8", errors="replace") as lines:
             for line in lines:
                 try:
                     d = Dictation(json.loads(line))

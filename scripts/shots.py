@@ -161,6 +161,20 @@ def window():
         scroll = app.win.models_page.get_ancestor(Gtk.ScrolledWindow).get_vadjustment()
         scroll.set_value(scroll.get_upper())
 
+    def mic_form():
+        class Said:  # no microphone in a hidden desktop
+            level, drop, stop, path, engine = staticmethod(lambda: random.random() ** 3 * .5), staticmethod(lambda: None), staticmethod(lambda: None), "", ()
+
+            def __init__(self, *_):
+                pass
+        real, learn.Recording = learn.Recording, Said
+        models.transcribe = lambda *_: "Bu akşam yedide buluşalım mı?" if WORDS == "tr" else "Shall we meet at seven tonight?"
+        app.win.try_microphone(app.win.settings_tabs)
+        learn.Recording = real
+
+    def mic_done():
+        app.win.popover.get_child().finish()
+
     def two():
         with open(store.CONFIG, "a") as f:
             f.write('\n[profiles.wordkeep-tr]\nengine = "gguf"\nmodel = "Qwen3-ASR-1.7B-Q8_0.gguf"\nlanguage = "tr"\n')
@@ -194,7 +208,7 @@ def window():
     pages, sets = app_models, app_settings
     steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
              ("models-end", lambda: bottom()), ("models-online", lambda: tab(pages(), "online")), ("key", key_form), ("models-tidy", lambda: tab(pages(), "tidy")), ("models-tidy-end", lambda: bottom()),
-             ("settings", lambda: app.win.go("settings")), ("settings-languages", two), ("settings-pick", pick), ("settings-writing", lambda: tab(sets(), "Writing")),
+             ("settings", lambda: app.win.go("settings")), ("mic", mic_form), ("mic-done", mic_done), ("settings-languages", lambda: (app.win.popover and app.win.popover.popdown(), two())), ("settings-pick", pick), ("settings-writing", lambda: tab(sets(), "Writing")),
              ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("online-text", online_text), ("welcome", lambda: app.win.welcome(True)), ("welcome-names", welcome_names),
              ("listening", lambda: (app.win.welcome(False), live()))]
     at = 1500

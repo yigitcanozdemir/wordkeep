@@ -20,6 +20,7 @@ from draw import DayStrip, Icon, Logo, Mark, Tabs, Voice  # noqa: E402
 import languages  # noqa: E402
 from languages_page import Languages  # noqa: E402
 from models_page import ModelsPage  # noqa: E402
+from mic_test import MicTest  # noqa: E402
 from read_page import ReadPage  # noqa: E402
 from welcome_page import WelcomePage  # noqa: E402
 from parts import Words, box, button, empty, esc, info, label  # noqa: E402
@@ -606,9 +607,15 @@ class Window(Adw.ApplicationWindow):
 
     def on_close(self, *_):
         app = self.get_application()
+
+        def deleted(ok, _out):
+            if not ok:  # the window is gone, so the desktop says it
+                note = Gio.Notification.new(tr("Could not delete it"))
+                app.send_notification(None, note)
+            app.release()
         for i in list(self.gone):
             app.hold()  # the app stays until it is really deleted
-            store.run([store.VOXTYPE, "history", "delete", i], lambda *_: app.release())
+            store.run([store.VOXTYPE, "history", "delete", i], deleted)
         self.gone = {}
         self.tile.quiet()
         return False
@@ -830,7 +837,8 @@ class Window(Adw.ApplicationWindow):
         keys = Gtk.Button(child=self.keycaps(), tooltip_text=tr("Change the keys"))
         keys.connect("clicked", lambda b: self.change_keys(b))
         row("keyboard", "Shortcut", "Once to start, once to stop and paste", keys)
-        row("mic", "Microphone", None, choose([(None, "The usual one"), *self.mics], store.microphone(), lambda v: changing(lambda done: models.use_microphone(v, done))))
+        row("mic", "Microphone", None, box(choose([(None, "The usual one"), *self.mics], store.microphone(), lambda v: changing(lambda done: models.use_microphone(v, done))),
+                                           try_it := button(tr("Try it"), lambda: self.try_microphone(try_it), "btn"), gap=8))
         limit = c.get("audio", {}).get("max_duration_secs", 60)
         row("clock", "Longest dictation", "It stops by itself after this",
             choose([(300, "5 minutes"), (900, "15 minutes"), (1800, "30 minutes"), (3600, "1 hour")], limit, put("audio.max_duration_secs")))
@@ -887,6 +895,12 @@ class Window(Adw.ApplicationWindow):
         row("code", "Source code", "Wordkeep is free and open source, under the MIT licence", button("GitHub", lambda: self.browse(store.HOMEPAGE), "btn"))
         if shown[0]:
             page.append(label(f"Wordkeep {store.VERSION}", "sub", "small", margin_top=22))
+
+    def try_microphone(self, parent):
+        if store.state() not in ("idle", "off", "stopped"):
+            self.say(tr("Finish your dictation first"))
+            return
+        self.pop(parent, MicTest(self))
 
     def browse(self, address):
         def opened(launcher, result):

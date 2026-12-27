@@ -4,6 +4,7 @@ A switch is made on a copy of the settings. An online service is tried with a sh
 way a real dictation would reach it, and the real settings change only when that worked.
 """
 import glob
+import hashlib
 import ipaddress
 import json
 import os
@@ -367,12 +368,12 @@ def _up(seconds):
     return False
 
 
-def online_changes(o, model="", address="", keyed=False):
+def online_changes(o, model="", address="", key=None):
     """The key file is named only for the person's own server: Voxtype would send a named one to every service."""
     if o.preset or o.id == "custom":
         return [("whisper.remote_endpoint", address if o.id == "custom" else None),
                 ("whisper.remote_provider", o.id if o.preset else None), ("whisper.remote_model", model or None),
-                ("whisper.remote_api_key_file", str(KEYS / o.id) if keyed and o.id == "custom" else None),
+                ("whisper.remote_api_key_file", str(key) if key and o.id == "custom" else None),
                 ("whisper.mode", "remote"), ("engine", "whisper")]
     return [("engine", o.id), *o.extra, *([(f"{o.id}.model", model)] if model else [])]
 
@@ -404,14 +405,13 @@ def server(address):
         return None
 
 
-def key_owner():
-    """The address of the person's own server that the saved key belongs to."""
-    return store.prefs().get("server") or store.config().get("whisper", {}).get("remote_endpoint") or "unknown"
+def own_key(address):
+    """The key file of the person's own server at this address. Every server has another one, so none can get the key of another."""
+    return KEYS / f"custom-{hashlib.sha256(repr(server(address)).encode()).hexdigest()[:12]}"
 
 
-def key_fits(address):
-    """Another address than its own must not get the key."""
-    return server(key_owner()) == server(address)
+def _own_keys():
+    return [*KEYS.glob("custom-*"), *KEYS.glob("custom")]
 
 
 def use_online(o, key, model, address, done):
@@ -419,45 +419,52 @@ def use_online(o, key, model, address, done):
     if o.id == "custom" and not safe_address(address):
         done(False, tr("The address must start with https://, or be a computer in your own network"))
         return
+    own = o.id == "custom"
+    file = own_key(address) if own else KEYS / o.id
 
-    def switch():
-        file = KEYS / o.id
-        old = file.read_text() if file.exists() else None
-        owner = key_owner()
-        mine = o.id != "custom" or bool(key) or key_fits(address)
-        if key:
-            ok, _out, err = _run([store.VOXTYPE, "keys", "set", o.id], key)
-            if not ok:
-                return False, _reason(err)
-        try:
-            ok, message = _apply(online_changes(o, model, address, has_key(o) and mine), True)
-        except Exception as e:
-            ok, message = False, str(e)[:140]
-        message = message.replace(key, "…") if key else message
-        if not ok and key:
-            if old is None:
-                _run([store.VOXTYPE, "keys", "remove", o.id])
-            else:
-                _run([store.VOXTYPE, "keys", "set", o.id], old)
-        if ok and o.id == "custom":
-            if old is not None and not mine:
-                _run([store.VOXTYPE, "keys", "remove", o.id])  # of a server that is not used any more
-            stale = not mine and has_key(o)
-            store.set_pref("server", owner if stale else address)
-        return ok, message
+    def save(text):
+        """The engine keeps the keys of the services it knows. It has room for one server only, so those are ours."""
+        if own:
+            KEYS.mkdir(parents=True, exist_ok=True, mode=0o700)
+            store.write(file, text) if text else file.unlink(missing_ok=True)
+            return True, ""
+        ok, _out, err = _run([store.VOXTYPE, "keys", "set", o.id], text) if text else _run([store.VOXTYPE, "keys", "remove", o.id])
+        return ok, "" if ok else _reason(err)
 
     def work():
-        with _one:  # the key changes together with the settings: a dictation in between would send it to the old server
-            return switch() if _idle() else (False, tr("Finish your dictation first"))
+        with _one:
+            old = file.read_text() if file.exists() else None
+            if key:
+                ok, message = save(key)
+                if not ok:
+                    return ok, message
+            try:
+                ok, message = _apply(online_changes(o, model, address, file if file.exists() else None), True)
+            except Exception as e:
+                ok, message = False, str(e)[:140]
+            if not ok and key:
+                save(old)
+            if ok and own:
+                for other in _own_keys():
+                    if other != file:
+                        other.unlink()  # of a server that is not used any more
+            return ok, message.replace(key, "…") if key else message
     background(work, done)
 
 
 def has_key(o):
-    return (KEYS / o.id).exists()
+    return bool(_own_keys()) if o.id == "custom" else (KEYS / o.id).exists()
 
 
 def forget_key(o, done):
-    background(lambda: (lambda r: (r[0], _reason(r[2]) if not r[0] else ""))(_run([store.VOXTYPE, "keys", "remove", o.id])), done)
+    def work():
+        if o.id == "custom":
+            for f in _own_keys():
+                f.unlink()
+            return True, ""
+        ok, _out, err = _run([store.VOXTYPE, "keys", "remove", o.id])
+        return ok, "" if ok else _reason(err)
+    background(work, done)
 
 
 # ---- downloads
