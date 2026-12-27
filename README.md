@@ -6,13 +6,24 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/yigitcanozdemir/wordkeep/actions/workflows/checks.yml"><img src="https://github.com/yigitcanozdemir/wordkeep/actions/workflows/checks.yml/badge.svg" alt="Checks"></a>
+  <img src="https://img.shields.io/badge/Linux-GNOME_50-1C1600?logo=gnome&logoColor=white" alt="Linux, GNOME 50">
+  <img src="https://img.shields.io/badge/Python-GTK_4-1C1600?logo=python&logoColor=white" alt="Python and GTK 4">
+  <img src="https://img.shields.io/badge/tracking-none-FFD61F?labelColor=1C1600" alt="No tracking">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-FFD61F?labelColor=1C1600" alt="MIT licence"></a>
+</p>
+
+<p align="center">
   <a href="#try-it">Try it</a> &nbsp;·&nbsp;
   <a href="#how-it-keeps-your-words">How it works</a> &nbsp;·&nbsp;
   <a href="#what-comes-next">What comes next</a> &nbsp;·&nbsp;
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-<img src="assets/history.png" alt="The History page: today's word count, the last dictation in a yellow block, and earlier dictations below">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/demo-dark.svg">
+  <img src="assets/demo-light.svg" alt="Somebody presses Ctrl and Space while writing a message. A small bar listens, then the sentence appears in the message." width="100%">
+</picture>
 
 > [!NOTE]
 > Wordkeep is young. It runs every day on Ubuntu 26.04 with GNOME 50, and there is no installer yet.
@@ -27,6 +38,12 @@
 - **Shows that it is listening.** A small bar with your voice and a timer, over any app.
 
 <table>
+  <tr>
+    <td colspan="2"><img src="assets/history.png" alt="The History page: today's word count, the last dictation in a yellow block, and earlier dictations below"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">Everything you said, ready to find and copy</td>
+  </tr>
   <tr>
     <td width="50%"><img src="assets/listening.png" alt="Wordkeep listening, with a timer and a live voice line"></td>
     <td width="50%"><img src="assets/names.png" alt="The Names page, with the ways each name is misheard"></td>
@@ -43,17 +60,20 @@
   </tr>
 </table>
 
-<p align="center"><img src="assets/overlay.png" alt="The bar shown over other apps while you talk" width="460"></p>
-
 ## How it keeps your words
 
 Many dictation apps let a language model rewrite what you said. Wordkeep does not trust the model with your sentence:
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/how-dark.svg">
+  <img src="assets/how-light.svg" alt="You say: So um I asked cloud code to fix the the tests. A small model suggests: So I requested Claude Code to fix the tests. You get: So I asked Claude Code to fix the tests." width="100%">
+</picture>
+
 1. [Voxtype](https://github.com/peteonrails/voxtype) turns your voice into text with a local speech model.
-2. A small local language model suggests a tidier version.
+2. Simple rules drop stutters and fix the names you taught it. A small local language model then suggests a tidier version.
 3. Wordkeep compares the two, word by word. It accepts a dropped "um", punctuation, and a misheard name from your list. **Every other change is thrown away.**
 
-If the language model is slow or missing, you get your original words.
+If the language model is slow or missing, you get your original words. How the parts connect is drawn in [docs/architecture.md](docs/architecture.md).
 
 ## Private by design
 
