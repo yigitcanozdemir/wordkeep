@@ -134,7 +134,9 @@ class WelcomePage(Gtk.Box):
 
     def switch_on(self):
         """The settings are written last, so a first start that was broken off begins again."""
-        start.write_settings(self.model.engine, self.model.name, self.code)
+        if not start.write_settings(self.model.engine, self.model.name, self.code):
+            self.failed(tr("Your desktop did not accept the change of the shortcut"))
+            return
         self.status.set_text(tr("Starting"))
         empty(self.line)
 

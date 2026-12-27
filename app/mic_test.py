@@ -1,9 +1,7 @@
 """Trying the microphone: say something, hear it back, and read what the speech model made of it."""
-import subprocess
-
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import GLib, Gtk  # noqa: E402
+from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
 import learn  # noqa: E402
 import models  # noqa: E402
@@ -66,39 +64,54 @@ class MicTest(Gtk.Box):
         r = self.recording
         if not r:
             return
-        r.stop()
         empty(self)
         wrong = judge(self.peak)
         self.append(box(Icon("check" if not wrong else "mic", 20), label(wrong or tr("Your microphone works"), "strong", wrap=True, max_width_chars=30), gap=10))
         self.heard = label(tr("Reading what you said"), "sub", wrap=True, max_width_chars=34)
         self.append(self.heard)
-        self.append(box(button(tr("Listen"), self.play, "btn", "solid", hexpand=True), button(tr("Again"), self.listen, "btn", icon="mic"), gap=8))
-        if self.peak < .01:
-            self.heard.set_visible(False)
-            return
-        found = []
+        listen = button(tr("Listen"), self.play, "btn", "solid", hexpand=True)
+        listen.set_sensitive(False)
+        self.append(box(listen, button(tr("Again"), self.listen, "btn", icon="mic"), gap=8))
+        silent, found = self.peak < .01, []
+
+        def stopped(ok, why):
+            if r is not self.recording:
+                return
+            listen.set_sensitive(ok)
+            if not ok or silent:
+                self.heard.set_text(why)
+                return
+            models.background(lambda: (found.append(models.transcribe(r.path, r.engine)), (True, ""))[1], show)
 
         def show(ok, why):
             if r is self.recording:
                 self.heard.set_text(tr("It wrote: “{said}”", said=found[0]) if ok and found[0] else tr("It wrote nothing") if ok else why)
-        models.background(lambda: (found.append(models.transcribe(r.path, r.engine)), (True, ""))[1], show)
+        models.background(lambda: (r.stop(), (True, ""))[1], stopped)
 
     def play(self):
         self.silence()
+
+        def ended(player, result):
+            try:
+                player.wait_check_finish(result)
+            except GLib.Error:
+                if player is self.player:  # nobody stopped it
+                    self.win.say(tr("Could not play it"))
         try:
-            self.player = subprocess.Popen(["paplay", str(self.recording.path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError:
+            self.player = Gio.Subprocess.new(["paplay", str(self.recording.path)], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+        except GLib.Error:
             self.win.say(tr("Could not play it"))
+            return
+        self.player.wait_check_async(None, ended)
 
     def tell(self, text):
         empty(self)
         self.append(label(text, "strong", wrap=True, max_width_chars=30))
 
     def silence(self):
-        if self.player and self.player.poll() is None:
-            self.player.terminate()
-            self.player.wait()
-        self.player = None
+        player, self.player = self.player, None
+        if player:
+            player.force_exit()
 
     def quiet(self):
         if self.timer:

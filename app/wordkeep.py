@@ -607,9 +607,15 @@ class Window(Adw.ApplicationWindow):
 
     def on_close(self, *_):
         app = self.get_application()
+
+        def deleted(ok, _out):
+            if not ok:  # the window is gone, so the desktop says it
+                note = Gio.Notification.new(tr("Could not delete it"))
+                app.send_notification(None, note)
+            app.release()
         for i in list(self.gone):
             app.hold()  # the app stays until it is really deleted
-            store.run([store.VOXTYPE, "history", "delete", i], lambda *_: app.release())
+            store.run([store.VOXTYPE, "history", "delete", i], deleted)
         self.gone = {}
         self.tile.quiet()
         return False

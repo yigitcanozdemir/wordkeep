@@ -70,11 +70,13 @@ def write_settings(engine, model, code="en"):
     if "cleanup" not in store.prefs():
         store.set_pref("cleanup", {"kind": "rules"})
     if not store.CONFIG.exists():
-        store.set_languages([code], code)  # also for English: an earlier try may have left another one
+        if not store.set_languages([code], code):  # also for English: an earlier try may have left another one
+            return False
         _made.append(CONFIG.format(
             engine=engine, model=model, code=code, language="" if engine == "parakeet" else f'language = "{code}"\n',
             cleanup=store.CLEANUP if code == "en" else f"{store.CLEANUP} --language {code}"))
         store.write(store.CONFIG, _made[-1])
+    return True
 
 
 def take_shortcut(accel=KEYS):
