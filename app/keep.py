@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 from pathlib import Path
@@ -163,14 +164,48 @@ def record(start):
         part.unlink(missing_ok=True)
 
 
+def wake():
+    """The clean-up model may sleep. It wakes while the person talks, so its first answer does not come late."""
+    try:
+        prefs = json.loads((SETTINGS / "app.json").read_text(encoding="utf-8"))
+        choice = prefs.get("cleanup") or {}
+        if prefs.get("free_memory") is not True or "cleanup.py" not in (settings().get("output", {}).get("post_process", {}).get("command") or ""):
+            return
+        import http.client  # only for those who need it: this program must start at once
+        import socket
+        if choice.get("kind") == "own":
+            def ask(path, body=None):
+                line = http.client.HTTPConnection("wordkeep", timeout=60)
+                line.sock = socket.socket(socket.AF_UNIX)
+                line.sock.settimeout(60)
+                try:
+                    line.sock.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], "wordkeep/tidy.sock"))
+                    line.request("POST" if body else "GET", path, json.dumps(body) if body else None, {"Content-Type": "application/json"})
+                    return json.load(line.getresponse())
+                finally:
+                    line.close()
+            if ask("/props").get("is_sleeping"):  # asking this does not wake it. An awake one is left alone, it remembers the last question
+                ask("/v1/chat/completions", {"messages": [{"role": "user", "content": "ok"}], "max_tokens": 1})
+        elif choice.get("kind") == "ollama":
+            line = http.client.HTTPConnection("127.0.0.1", 11434, timeout=60)
+            try:
+                line.request("POST", "/api/generate", json.dumps({"model": choice["model"], "keep_alive": "10m", "options": {"num_ctx": 4096}}), {"Content-Type": "application/json"})
+                line.getresponse().read()
+            finally:
+                line.close()
+    except Exception:  # then the clean-up wakes it itself
+        pass
+
+
 def main():
     if "--tidy" in sys.argv:
         if not tidy_up():
             TROUBLE.touch()
         return
-    good = False
+    good, start = False, time.time()
+    threading.Thread(target=wake).start()
     try:
-        good = record(time.time())
+        good = record(start)
     finally:
         good = tidy_up() and good
         TROUBLE.unlink(missing_ok=True) if good else TROUBLE.touch()

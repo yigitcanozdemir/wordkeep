@@ -1,6 +1,7 @@
 """The languages a person dictates in: up to two at hand, one of them on, each with its own model."""
 import models
 import store
+import tidy
 from words import tr
 
 # code: (English name, its own name)
@@ -128,14 +129,72 @@ def plain_changes(code, m, tidy):
         changes.append(("output.post_process.command", cleanup(code) if tidy else None))
     if m.engine != "parakeet":  # it finds the language by itself and has no setting for it
         changes.append((f"{m.engine}.language", code))
-    return changes + ([("whisper.mode", "local")] if m.engine == "whisper" else [])
+    return changes + ([("whisper.mode", "local")] if m.engine == "whisper" else []) + ([rest(m.engine)] if store.rests() else [])
+
+
+def rest(engine):
+    """The engine frees a model after each dictation, and loads it again while the person talks."""
+    return f"{engine}.on_demand_loading", "true"
+
+
+def note_rests(changes, c):
+    """Remembers what an engine had before, so switching this off brings back what the person had chosen themselves."""
+    had = dict(store.prefs().get("rested") or {})
+    for key, _value in changes:
+        engine, _, name = key.partition(".")
+        if name == "on_demand_loading":
+            had.setdefault(engine, c.get(engine, {}).get(name))
+    store.set_pref("rested", had)
+
+
+def second_rests(m, first, c):
+    """The same for the second language. first: the engine of the first one. An engine without a model refuses the setting, so it gets one. Theirs stays."""
+    return [*([] if m.engine == first or c.get(m.engine, {}).get("model") else [(f"{m.engine}.model", m.name)]), rest(m.engine)]
+
+
+def free_memory(on, done):
+    """Lets the models leave the memory while nobody dictates, or keeps them there. The old way comes back when one does not start with it."""
+    def work():
+        c, before = store.config(), store.CONFIG.read_text(encoding="utf-8")
+        engine, second = c.get("engine", "whisper"), next(iter(store.pair()[1:]), None)
+        changes = [] if models.current(c)[0] == "online" else [rest(engine)]
+        if second and (m := model(second, c)):
+            changes += second_rests(m, engine, c)
+        changes = changes if on else [(f"{e}.on_demand_loading", None if had is None else str(had).lower()) for e, had in (store.prefs().get("rested") or {}).items()]
+        ok, why = models._applied(changes, False) if changes else (True, "")
+        if not ok:
+            return ok, why
+        now = models.tidy()
+        own, was, noted, why = tidy.model(now.get("model")) if now["kind"] == "own" else None, store.rests(), store.prefs().get("rested") or {}, ""
+        try:
+            store.set_pref("free_memory", on)
+            note_rests(changes, c) if on else store.set_pref("rested", {})
+            if not own or tidy.start(own):
+                if now["kind"] != "ollama" or not on or models.ollama_rests(now["model"]):
+                    return True, ""
+                why = tr("Ollama did not answer, so nothing was changed")
+        except OSError as e:
+            why = str(e)[:140]
+        back = True
+        for step in (lambda: store.set_pref("free_memory", was) or True, lambda: store.set_pref("rested", noted) or True, lambda: models.put_back(before), lambda: not own or tidy.start(own)):
+            try:  # each one, also when another fails
+                back = step() and back
+            except OSError:
+                back = False
+        if not back:
+            return False, tr("That did not work, and the old settings could not be put back. Please start Wordkeep again")
+        return False, why or tr("{model} did not start on this computer", model=own.title)
+
+    def alone():
+        with models._one:
+            return work()
+    models.background(alone, done)
 
 
 def profile_changes(code, m, tidy):
     p = f"profiles.{store.profile(code)}"
     return [(p, None), (f"{p}.engine", m.engine), (f"{p}.model", m.name), *([(f"{p}.post_process_command", cleanup(code))] if tidy else []),
             *([] if m.engine == "parakeet" else [(f"{p}.language", code)])]
-
 
 def choose(first, second, chosen, done):
     """Puts one or two languages at hand. chosen: {code: Local}. The settings are tried first, and nothing changes when they fail."""
@@ -156,12 +215,19 @@ def choose(first, second, chosen, done):
     tidy = tidy_now()  # one switch for all languages, and it stays as the person left it
     changes = plain_changes(first, chosen[first], tidy) if chosen.get(first) else []
     changes += [(f"profiles.{store.profile(code)}", None) for code in old[1:] if code != second]
-    changes += profile_changes(second, chosen[second], tidy) if second else []
+    if second:
+        changes += profile_changes(second, chosen[second], tidy)
+        if store.rests():
+            c = store.config()
+            changes += second_rests(chosen[second], chosen[first].engine if chosen.get(first) else c.get("engine", "whisper"), c)
 
     def work():
         before = store.CONFIG.read_text(encoding="utf-8")
+        c = store.config()
         ok, message = models._apply(changes, False)
         if ok:
+            if store.rests():
+                note_rests(changes, c)
             now = store.language()
             if not store.set_languages([first] + ([second] if second else []), now if now in (first, second) else first):
                 models.put_back(before)

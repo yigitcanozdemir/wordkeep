@@ -78,7 +78,7 @@ class Offer(unittest.TestCase):
             self.assertNotIn("/main/", f.url)
 
     def test_no_network_port(self):
-        unit = tidy.SETTINGS.format(program=tidy.PROGRAM, model=tidy.MODELS[0].file)
+        unit = tidy.settings(tidy.MODELS[0])
         self.assertIn("--host %t/wordkeep/tidy.sock", unit)
         self.assertNotIn("--port", unit)
         self.assertNotIn("AF_INET", unit)

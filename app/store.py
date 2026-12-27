@@ -227,6 +227,11 @@ def pair():
     return codes if isinstance(codes, list) and codes and all(isinstance(c, str) for c in codes) else ["en"]
 
 
+def rests():
+    """Whether the models leave the memory when nobody dictates."""
+    return prefs().get("free_memory") is True
+
+
 def language():
     """The one that is on."""
     now = (prefs().get("languages") or {}).get("now")

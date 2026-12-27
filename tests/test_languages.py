@@ -155,6 +155,76 @@ class Tidying(Base):
         self.assertEqual(languages.online(c), (True, True))
 
 
+class Resting(Base):
+    """The models leave the memory between dictations, when the person wants that."""
+    def switch(self, on, config, start=True):
+        store.set_pref("free_memory", not on)
+        store.write(store.CONFIG, config)
+        self.addCleanup(store.CONFIG.unlink, missing_ok=True)
+        said = []
+        with mock.patch.object(models, "_applied", return_value=(True, "")) as apply, mock.patch.object(models, "background", lambda work, done: done(*work())), \
+                mock.patch.object(models, "_restart", return_value=True), mock.patch.object(languages.tidy, "start", side_effect=OSError("full") if start is None else lambda _m: start):
+            languages.free_memory(on, lambda ok, _why: said.append(ok))
+        return said[0], apply.call_args.args[0] if apply.called else []
+
+    def test_each_engine_in_use_and_no_model_of_theirs_is_replaced(self):
+        store.set_languages(["en", "tr"], "en")
+        turkish = f'[profiles.wordkeep-tr]\nengine = "gguf"\nmodel = "{QWEN.name}"\n'
+        self.assertEqual(self.switch(True, f'engine = "cohere"\n[cohere]\nmodel = "{COHERE.name}"\n{turkish}'),
+                         (True, [("cohere.on_demand_loading", "true"), ("gguf.model", QWEN.name), ("gguf.on_demand_loading", "true")]))
+        self.assertTrue(store.rests())
+        own = self.switch(True, f'engine = "gguf"\n[gguf]\nmodel = "my-own.gguf"\n{turkish}')[1]
+        self.assertNotIn("gguf.model", dict(own))
+        kept = self.switch(True, f'engine = "cohere"\n[cohere]\nmodel = "{COHERE.name}"\n[gguf]\nmodel = "my-own.gguf"\n{turkish}')[1]
+        self.assertNotIn("gguf.model", dict(kept))
+        self.assertEqual(self.switch(True, 'engine = "deepgram"\n')[1], [])
+
+    def test_off_takes_it_away_again(self):
+        store.set_languages(["en"], "en")
+        store.set_pref("rested", {})
+        theirs = '[gguf]\non_demand_loading = false\n[whisper]\non_demand_loading = true\n'
+        self.switch(True, f'engine = "gguf"\n{theirs}')
+        self.switch(True, f'engine = "cohere"\n{theirs}')
+        self.assertEqual(self.switch(False, f'engine = "cohere"\n{theirs}'), (True, [("gguf.on_demand_loading", "false"), ("cohere.on_demand_loading", None)]))  # Whisper was never ours
+        self.assertFalse(store.rests())
+        self.assertEqual(store.prefs()["rested"], {})
+
+    def test_a_clean_up_model_that_does_not_start_with_it_brings_the_old_way_back(self):
+        store.set_languages(["en"], "en")
+        store.set_pref("cleanup", {"kind": "own", "model": languages.tidy.MODELS[0].name})
+        self.assertFalse(self.switch(True, 'engine = "cohere"\n', start=False)[0])
+        self.assertFalse(store.rests())
+        with mock.patch.object(models, "put_back", return_value=True) as back:
+            self.assertFalse(self.switch(True, 'engine = "cohere"\n', start=None)[0])
+        back.assert_called_once()
+        self.assertFalse(store.rests())
+
+    def test_settings_that_cannot_be_written_still_bring_the_engine_back(self):
+        store.set_languages(["en"], "en")
+        store.set_pref("free_memory", False)
+        store.write(store.CONFIG, 'engine = "cohere"\n')
+        self.addCleanup(store.CONFIG.unlink, missing_ok=True)
+        said = []
+        with mock.patch.object(models, "_applied", return_value=(True, "")), mock.patch.object(models, "background", lambda work, done: done(*work())), \
+                mock.patch.object(models, "put_back", return_value=True) as back, mock.patch.object(store, "set_pref", side_effect=OSError("full")):
+            languages.free_memory(True, lambda ok, _why: said.append(ok))
+        back.assert_called_once()
+        self.assertEqual(said, [False])
+
+    def test_an_ollama_model_that_stays_is_said(self):
+        store.set_languages(["en"], "en")
+        store.set_pref("cleanup", {"kind": "ollama", "model": "x"})
+        self.addCleanup(store.set_pref, "cleanup", {"kind": "rules"})
+        for gone in (True, False):
+            with mock.patch.object(models, "ollama_rests", return_value=gone):
+                self.assertEqual(self.switch(True, 'engine = "cohere"\n')[0], gone)
+
+    def test_the_clean_up_model_sleeps_only_then(self):
+        for on in (True, False):
+            store.set_pref("free_memory", on)
+            self.assertEqual("--sleep-idle-seconds" in languages.tidy.settings(languages.tidy.MODELS[0]), on)
+
+
 class Reading(Base):
     def test_a_local_second_language_never_goes_where_the_first_one_goes(self):
         store.set_languages(["en", "tr"], "tr")

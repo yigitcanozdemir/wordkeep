@@ -1,8 +1,11 @@
 """The kept recordings: only of dictations that are in the history, for a week, and gone when somebody says so."""
+import http.server
 import datetime as dt
 import json
 import os
 import struct
+import threading
+import socketserver
 import sys
 import tempfile
 import time
@@ -68,6 +71,46 @@ class Kept(unittest.TestCase):
             (keep.SETTINGS / "app.json").write_text(json.dumps(prefs))
             (keep.SETTINGS / "config.toml").write_text(f"[history]\n{history}\n")
             self.assertEqual(keep.wanted(), yes, (prefs, history))
+
+    def test_a_sleeping_clean_up_model_wakes_when_a_recording_starts(self):
+        asked, asleep = [], [True]
+
+        class Answer(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.do_POST()
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                asked.append(self.path)
+                body = json.dumps({"is_sleeping": asleep[0]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def address_string(self):
+                return "socket"
+
+            def log_message(self, *_):
+                pass
+        prefs = keep.SETTINGS / "app.json"
+        self.addCleanup(prefs.unlink, missing_ok=True)
+        with tempfile.TemporaryDirectory() as run, mock.patch.dict(os.environ, XDG_RUNTIME_DIR=run):
+            os.mkdir(f"{run}/wordkeep")
+            keep.SETTINGS.mkdir(parents=True, exist_ok=True)
+            with socketserver.ThreadingUnixStreamServer(f"{run}/wordkeep/tidy.sock", Answer) as server:
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                for free, sleeps, tidies, paths in ((True, True, True, ["/props", "/v1/chat/completions"]), (True, False, True, ["/props"]), (False, True, True, []), (True, True, False, [])):
+                    asked.clear()
+                    (keep.SETTINGS / "config.toml").write_text('[output.post_process]\ncommand = "~/cleanup.py"\n' if tidies else "")
+                    asleep[0] = sleeps
+                    prefs.write_text(json.dumps({"free_memory": free, "cleanup": {"kind": "own", "model": "x"}}))
+                    keep.wake()
+                    self.assertEqual(asked, paths)
+                server.shutdown()
+            prefs.write_text(json.dumps({"free_memory": True, "cleanup": {"kind": "own", "model": "x"}}))
+            os.unlink(f"{run}/wordkeep/tidy.sock")
+            keep.wake()  # nothing there: no trouble for the dictation
 
     def test_what_has_left_the_history_goes(self):
         self.write(("here", time.time(), "delivered"))

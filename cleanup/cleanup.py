@@ -144,9 +144,10 @@ def choice():
     Without a choice it is the rules: names and text go to no other program that nobody picked."""
     try:
         with open(os.path.join(HERE, "app.json"), encoding="utf-8") as f:
-            made = json.load(f)["cleanup"]
+            whole = json.load(f)
+            made = whole["cleanup"]
             kinds = ("own", "ollama") if "--here" in sys.argv else ("own", "ollama", "online")  # --here: nothing may leave the computer
-            return made if made["kind"] in kinds else {"kind": "rules"}
+            return {**made, "rests": whole.get("free_memory") is True} if made["kind"] in kinds else {"kind": "rules"}
     except (OSError, ValueError, KeyError, TypeError):
         return {"kind": "rules"}
 
@@ -215,7 +216,7 @@ def chat(messages, most, timeout):
     else:
         around = [urllib.request.ProxyHandler({})]  # it is on this computer, so never through a proxy
         url, body = URL, {
-            "model": CHOICE["model"], "stream": False, "think": False, "keep_alive": -1,
+            "model": CHOICE["model"], "stream": False, "think": False, "keep_alive": "10m" if CHOICE.get("rests") else -1,
             "options": {"temperature": 0, "num_ctx": 4096, "num_predict": most}, "messages": messages,
         }
     req = urllib.request.Request(url, json.dumps(body).encode(), headers)

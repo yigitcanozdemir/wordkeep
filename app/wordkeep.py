@@ -919,6 +919,8 @@ class Window(Adw.ApplicationWindow):
             auto.connect("notify::active", lambda s, _p: store.run(["systemctl", "--user", "enable" if s.get_active() else "disable", store.SERVICE], told))
         if shown[0]:
             store.run(["systemctl", "--user", "is-enabled", store.SERVICE], ready)
+        row("chip", "Free memory when not in use", "Models load again while you talk. With some, your text comes a few seconds later", switch(
+            store.rests(), lambda on: changing(lambda done: languages.free_memory(on, done))))
         check = button(tr("Check"), lambda: look(), "btn")
 
         def look():
