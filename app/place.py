@@ -4,6 +4,7 @@ import os
 import shutil
 from pathlib import Path
 
+import languages
 import models
 import store
 import tidy
@@ -107,7 +108,7 @@ def _clear(folder, files):
 
 def _works():
     """The engine and our clean-up model start from the new place."""
-    if models.current()[0] != "online" and not models._restart():
+    if any(languages.current(code=code)[0] != "online" for code in store.pair()) and not models._restart():
         return False
     mine = tidy.model(models.tidy().get("model")) if models.tidy()["kind"] == "own" else None
     return not mine or tidy.start(mine)

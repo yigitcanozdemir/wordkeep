@@ -155,6 +155,65 @@ class Tidying(Base):
         self.assertEqual(languages.online(c), (True, True))
 
 
+class Online(Base):
+    """An online service for one language never touches the other."""
+    BY = {o.id: o for o in models.ONLINE}
+    LOCAL = f'engine = "cohere"\n[cohere]\nmodel = "{COHERE.name}"\n'
+
+    def use(self, id, code, config, model="", address=""):
+        store.set_languages(["en", "tr"], "en")
+        store.write(store.CONFIG, config)
+        self.addCleanup(store.CONFIG.unlink, missing_ok=True)
+        said = []
+        with mock.patch.object(models, "_apply", return_value=(True, "")) as apply, mock.patch.object(models, "background", lambda work, done: done(*work())):
+            languages.use_online(self.BY[id], "", model, address, lambda ok, why: said.append((ok, why)), code)
+        return said[0], *(apply.call_args.args if apply.called else ([], None))
+
+    def test_the_second_language_gets_a_profile_and_the_engine_stays(self):
+        for id, engine in (("groq", "remote"), ("soniox", "soniox")):
+            (ok, _), changes, trial = self.use(id, "tr", self.LOCAL + '[output.post_process]\ncommand = "x"\n[profiles.wordkeep-tr]\nengine = "gguf"\npost_process_command = "x"\n', "a-model")
+            c = dict(changes)
+            self.assertTrue(ok)
+            self.assertNotIn("engine", c)
+            self.assertNotEqual(c.get("whisper.mode"), "remote")
+            self.assertEqual((c["profiles.wordkeep-tr.engine"], c["profiles.wordkeep-tr.model"], c["profiles.wordkeep-tr.language"]), (engine, "a-model", "tr"))
+            self.assertTrue(c["profiles.wordkeep-tr.post_process_command"].endswith("--language tr"))
+            self.assertIn("engine", dict(trial))  # what is tried is the service, not the first language's model
+
+    def test_a_first_language_other_than_english_is_told(self):
+        store.set_languages(["tr"], "tr")
+        self.assertEqual(dict(models.online_changes(self.BY["groq"], code="tr"))["whisper.language"], "tr")
+        self.assertEqual(dict(models.online_changes(self.BY["deepgram"], code="tr"))["deepgram.language"], "tr")
+
+    def test_two_that_voxtype_keeps_in_one_place_are_refused(self):
+        groq = 'engine = "whisper"\n[whisper]\nmode = "remote"\nremote_provider = "groq"\n'
+        self.assertFalse(self.use("openai", "tr", groq)[0][0])
+        self.assertTrue(self.use("groq", "tr", groq)[0][0])
+        self.assertTrue(self.use("deepgram", "tr", groq)[0][0])
+        mine = 'engine = "whisper"\n[whisper]\nmode = "remote"\nremote_endpoint = "https://a.example/v1"\n'
+        self.assertFalse(self.use("custom", "tr", mine, address="https://b.example/v1")[0][0])
+        self.assertTrue(self.use("custom", "tr", mine, address="https://a.example/v1")[0][0])
+        second = self.LOCAL + '[whisper]\nremote_provider = "groq"\n[profiles.wordkeep-tr]\nengine = "remote"\n'
+        self.assertFalse(self.use("mistral", "en", second)[0][0])
+
+    def test_it_is_shown_and_said(self):
+        store.set_languages(["en", "tr"], "tr")
+        c = {"engine": "cohere", "cohere": {"model": COHERE.name}, "whisper": {"remote_provider": "groq"}, "profiles": {"wordkeep-tr": {"engine": "remote"}}}
+        self.assertEqual(languages.current(c), ("online", self.BY["groq"]))
+        self.assertTrue(languages.online(c)[0])
+        self.assertEqual(languages.current(c, "en"), ("local", COHERE))
+        c["profiles"]["wordkeep-tr"] = {"engine": "whisper", "model": "small"}
+        self.assertEqual(languages.current(c)[0], "local")
+
+    def test_another_model_for_the_first_language_leaves_it(self):
+        store.set_languages(["en", "tr"], "en")
+        store.write(store.CONFIG, self.LOCAL + '[profiles.wordkeep-tr]\nengine = "soniox"\n')
+        self.addCleanup(store.CONFIG.unlink, missing_ok=True)
+        with mock.patch.object(models, "_apply", return_value=(True, "")) as apply, mock.patch.object(models, "background", lambda work, done: done(*work())), mock.patch.object(models.Local, "installed", True):
+            languages.use(next(m for m in models.LOCAL if m.name == "large-v3-turbo"), lambda *_: None, "en")
+        self.assertFalse([k for k, _v in apply.call_args.args[0] if k.startswith("profiles")])
+
+
 class Resting(Base):
     """The models leave the memory between dictations, when the person wants that."""
     def switch(self, on, config, start=True):

@@ -258,7 +258,7 @@
   "Grok speech to text": "Grok ses tanıma",
   "Your own server": "Kendi sunucun",
   "OpenAI format": "OpenAI biçiminde",
-  "An online service can be used for your first language, {language}.": "Çevrim içi hizmetler yalnızca ilk dilinle çalışıyor: {language}.",
+  "{service} does not work beside {other}, which your other language uses": "{service}, diğer dilinin kullandığı {other} ile aynı anda çalışmıyor",
   "Your voice goes to the company you pick.": "Sesin, seçtiğin şirkete gider.",
   "They may charge you. Your key stays in a private file on this computer, and Wordkeep always shows “Online” while you use one.": "Ücret alabilirler. Anahtarın bu bilgisayarda, yalnızca senin okuyabildiğin bir dosyada durur. Bir hizmet kullandığın sürece Wordkeep “Çevrim içi” yazar.",
   "Set up": "Kur",

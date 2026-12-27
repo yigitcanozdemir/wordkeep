@@ -44,11 +44,16 @@ def best(code, pc):
 
 def picks(codes, before, now, pc):
     """{code: model} for the languages chosen in Settings. before: (codes, {code: model}) as saved.
-    A language that was at hand keeps its model. None is an online service or a model of the person's own, which only the first language can have."""
+    A language that was at hand keeps its model. None is an online service or a model of the person's own, which stays only where it was."""
     old, saved = before
     if list(codes) == list(old):
         return dict(saved)
-    return {code: saved.get(code) or (None if code == codes[0] == old[0] else now.get(code) or (pc and best(code, pc))) for code in codes if code}
+    return {code: saved.get(code) or (None if stays(code, codes, old) else now.get(code) or (pc and best(code, pc))) for code in codes if code}
+
+
+def stays(code, codes, old):
+    """Whether a language has the same place as before. The first one is the engine's plain setup, the second a profile."""
+    return code in old and list(old).index(code) == list(codes).index(code)
 
 
 def instead(code, m):
@@ -73,8 +78,40 @@ def current(c=None, code=None):
     code = code or store.language()
     if code == store.pair()[0]:
         return models.current(c)
-    m = model(code, c)
-    return ("local", m) if m else ("other", name(code))
+    m, o = model(code, c), service(code, c)
+    return ("local", m) if m else ("online", o) if o else ("other", name(code))
+
+
+def service(code, c=None):
+    """The online service a language uses, or None."""
+    c = c if c is not None else store.config()
+    if code == store.pair()[0]:
+        kind, o = models.current(c)
+        return o if kind == "online" else None
+    engine, whisper = c.get("profiles", {}).get(store.profile(code), {}).get("engine"), c.get("whisper", {})
+    id = whisper.get("remote_provider") or "custom" if engine == "remote" else engine
+    return next((o for o in models.ONLINE if o.id == id and models.shared(o) == (engine == "remote")), None)
+
+
+def use_online(o, key, model, address, done, code):
+    """An online service for one of the languages at hand."""
+    first = store.pair()[0]
+    c = store.config()
+    for other in store.pair():
+        theirs = service(other, c)
+        if other != code and theirs and models.shared(theirs) and models.shared(o) and (theirs is not o or o.id == "custom" and address != c.get("whisper", {}).get("remote_endpoint")):
+            done(False, tr("{service} does not work beside {other}, which your other language uses", service=tr(o.title), other=tr(theirs.title)))
+            return
+    if code == first:
+        models.use_online(o, key, model, address, done)
+        return
+
+    def changes(file):
+        command = cleanup(code) if tidies(code, c) else None
+        whisper = c.get("whisper", {})  # said outright, so the first language's Whisper stays on this computer
+        stay = [("whisper.mode", "local")] if models.shared(o) and "mode" not in whisper and "backend" not in whisper else []
+        return stay + models.second_changes(o, model, address, file, code, service(first, c), command), models.online_changes(o, model, address, file, code)
+    models.use_online(o, key, model, address, done, changes)
 
 
 def used(m):
@@ -201,7 +238,7 @@ def choose(first, second, chosen, done):
     old = store.pair()
     for code in filter(None, (first, second)):
         if not chosen.get(code):
-            if code == first == old[0]:
+            if stays(code, (first, second), old):
                 continue  # an online service or a model of their own stays as it is
             done(False, tr("Choose a model for {language}", language=name(code)))
             return
@@ -215,7 +252,7 @@ def choose(first, second, chosen, done):
     tidy = tidy_now()  # one switch for all languages, and it stays as the person left it
     changes = plain_changes(first, chosen[first], tidy) if chosen.get(first) else []
     changes += [(f"profiles.{store.profile(code)}", None) for code in old[1:] if code != second]
-    if second:
+    if chosen.get(second):
         changes += profile_changes(second, chosen[second], tidy)
         if store.rests():
             c = store.config()

@@ -376,27 +376,29 @@ def _apply(changes, test):
 
 
 def _applied(changes, test):
-    """Makes the changes on a copy, tries it, then puts it in place and restarts. Goes back if the engine does not start."""
+    """Makes the changes on a copy, tries it, then puts it in place and restarts. Goes back if the engine does not start.
+    test: True tries them with a sound. A list is tried in their place, because `voxtype transcribe` knows no profiles."""
     if not _idle():
         return False, tr("Finish your dictation first")
     before = store.CONFIG.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="wordkeep-") as d:
-        copy = Path(d) / "config.toml"
-        copy.touch(0o600)
-        copy.write_text(before, encoding="utf-8")
-        for key, value in changes:
-            args = ["unset", key] if value is None else ["set", key, value]
-            ok, _out, err = _run([store.VOXTYPE, "-c", str(copy), "config", *args])
-            if not ok and value is not None:
-                return False, _reason(err)
-            if value is None and _set(copy, key):  # it also complains about removing what is not there, so look at the result
-                return False, tr("A setting could not be removed, so nothing was changed")
+        copy, trial = Path(d) / "config.toml", Path(d) / "trial.toml"
+        for file, some in ((copy, changes), (trial, test if isinstance(test, list) else [])):
+            file.touch(0o600)
+            file.write_text(before, encoding="utf-8")
+            for key, value in some:
+                args = ["unset", key] if value is None else ["set", key, value]
+                ok, _out, err = _run([store.VOXTYPE, "-c", str(file), "config", *args])
+                if not ok and value is not None:
+                    return False, _reason(err)
+                if value is None and _set(file, key):  # it also complains about removing what is not there, so look at the result
+                    return False, tr("A setting could not be removed, so nothing was changed")
         if test:
             sound = Path(d) / "try.wav"
             with wave.open(str(sound), "wb") as w:  # a quiet hum: enough for a real request, and nobody's voice
                 w.setparams((1, 2, 16000, 0, "NONE", ""))
                 w.writeframes(b"".join(struct.pack("<h", 300 if i // 40 % 2 else -300) for i in range(24000)))
-            ok, _out, err = _run([store.VOXTYPE, "-c", str(copy), "transcribe", str(sound)], timeout=45)
+            ok, _out, err = _run([store.VOXTYPE, "-c", str(trial if isinstance(test, list) else copy), "transcribe", str(sound)], timeout=45)
             if not ok:
                 return False, _reason(err)
         after = copy.read_text(encoding="utf-8")
@@ -453,14 +455,34 @@ def _up(seconds):
     return False
 
 
-def online_changes(o, model="", address="", key=None):
+SPOKEN = {"deepgram": "deepgram.language", "elevenlabs": "elevenlabs.language_code", "assemblyai": "assemblyai.language_codes", "xai": "xai.language"}  # Soniox hears it by itself
+
+
+def shared(o):
+    """Those that Voxtype keeps in one place, so only one of them can be in use at a time."""
+    return o.preset or o.id == "custom"
+
+
+def _server_settings(o, address, key):
     """The key file is named only for the person's own server: Voxtype would send a named one to every service."""
-    if o.preset or o.id == "custom":
-        return [("whisper.remote_endpoint", address if o.id == "custom" else None),
-                ("whisper.remote_provider", o.id if o.preset else None), ("whisper.remote_model", model or None),
-                ("whisper.remote_api_key_file", str(key) if key and o.id == "custom" else None),
+    return [("whisper.remote_endpoint", address if o.id == "custom" else None), ("whisper.remote_provider", o.id if o.preset else None),
+            ("whisper.remote_api_key_file", str(key) if key and o.id == "custom" else None)]
+
+
+def online_changes(o, model="", address="", key=None, code=None):
+    """For the first language, code. The service is told which one it is: some take everything for English otherwise."""
+    if shared(o):
+        return [*_server_settings(o, address, key), ("whisper.remote_model", model or None), *([("whisper.language", code)] if code else []),
                 ("whisper.mode", "remote"), ("engine", "whisper")]
-    return [("engine", o.id), *o.extra, *([(f"{o.id}.model", model)] if model else [])]
+    return [("engine", o.id), *o.extra, *([(f"{o.id}.model", model)] if model else []), *([(SPOKEN[o.id], code)] if code and o.id in SPOKEN else [])]
+
+
+def second_changes(o, model, address, key, code, first, command):
+    """For the second language, which is a profile. first: the service of the first one, or None. command: its clean-up, or None."""
+    p = f"profiles.{store.profile(code)}"
+    base = [*_server_settings(o, address, key), *([] if first is o else [("whisper.remote_model", None)])] if shared(o) else list(o.extra)
+    return [*base, (p, None), (f"{p}.engine", "remote" if shared(o) else o.id), *([(f"{p}.model", model)] if model else []), (f"{p}.language", code),
+            *([(f"{p}.post_process_command", command)] if command else [])]
 
 
 def safe_address(address):
@@ -499,8 +521,9 @@ def _own_keys():
     return [*KEYS.glob("custom-*"), *KEYS.glob("custom")]
 
 
-def use_online(o, key, model, address, done):
-    """Saves the key if one was typed, tries the service, and switches. A new key that fails is not kept."""
+def use_online(o, key, model, address, done, changes=None):
+    """Saves the key if one was typed, tries the service, and switches. A new key that fails is not kept.
+    changes(key file or None): (what to change, what to try), for one of two languages."""
     if o.id == "custom" and not safe_address(address):
         done(False, tr("The address must start with https://, or be a computer in your own network"))
         return
@@ -524,7 +547,8 @@ def use_online(o, key, model, address, done):
                 if not ok:
                     return ok, message
             try:
-                ok, message = _apply(online_changes(o, model, address, file if file.exists() else None), True)
+                saved = file if file.exists() else None
+                ok, message = _apply(*(changes(saved) if changes else (online_changes(o, model, address, saved, store.pair()[0]), True)))
             except Exception as e:
                 ok, message = False, str(e)[:140]
             if not ok and key:
