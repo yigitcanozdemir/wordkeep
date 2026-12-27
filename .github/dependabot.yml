@@ -1,0 +1,12 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # A hijacked release is usually found within days. Security fixes do not wait.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

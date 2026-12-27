@@ -32,6 +32,12 @@ def demo():
     history.mkdir(parents=True)
     config.mkdir(parents=True)
     (config / "terms.txt").write_text("\n".join(NAMES) + "\n")
+    (config / "config.toml").write_text('engine = "cohere"\n\n[cohere]\nmodel = "cohere-transcribe-2.0-Q8_0.gguf"\n\n[history]\nenabled = true\n')
+    models = history.parent / "models"
+    models.mkdir()
+    for name in ("cohere-transcribe-2.0-Q8_0.gguf", "ggml-small.en.bin"):
+        (models / name).touch()
+    (RUN / "voxtype/accel.json").write_text('{"state": "gpu"}')
     today = dt.datetime.now().astimezone()
     n = 0
     for ago, items in SAID.items():
@@ -79,10 +85,19 @@ def window():
         (RUN / "voxtype/state").write_text("idle")
         app.quit()
 
-    def settings_end():
-        a = app.win.settings_scroll.get_vadjustment()
+    def end_of(scroll):
+        a = scroll.get_vadjustment()
         a.set_value(a.get_upper())
-    steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("settings", lambda: app.win.go("settings")),
+
+    def settings_end():
+        app.win.popover and app.win.popover.popdown()
+        end_of(app.win.settings_scroll)
+
+    def key_form():
+        import models
+        app.win.models_page.online_form(app.win.models_page.get_last_child().get_last_child(), models.ONLINE[0])
+    steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("models", lambda: app.win.go("models")),
+             ("models-end", lambda: end_of(app.win.stack.get_child_by_name("models"))), ("key", key_form), ("settings", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("settings"))),
              ("settings-end", settings_end), ("listening", live)]
     at = 1500
     for what, act in steps:
@@ -95,16 +110,20 @@ def window():
 
 demo()
 (RUN / "voxtype/state").write_text("idle")
-subprocess.run(["gsettings", "set", "org.gnome.shell", "enabled-extensions", "['wordkeep@wordkeep.local']"], check=True)
+for schema, key, value in (("org.gnome.shell", "enabled-extensions", "['wordkeep@wordkeep.local']"),
+                           ("org.gnome.desktop.media-handling", "automount", "false"), ("org.gnome.desktop.media-handling", "automount-open", "false")):
+    subprocess.run(["gsettings", "set", schema, key, value], check=True)
 desktop = subprocess.Popen(["gnome-shell", "--headless", "--wayland", "--no-x11", "--virtual-monitor", SIZE, "--unsafe-mode"])
 try:
     for _ in range(60):
         time.sleep(.25)
-        if "true" in shell("Main.overview.hide()"):
+        if "'done'" in shell("Main.layoutManager._startingUp ? 'wait' : (Main.overview.hide(), 'done')").replace('"', "'"):
             break
     else:
         sys.exit("the hidden desktop did not start")
-    time.sleep(1)
+    time.sleep(1.5)
+    # It has no login screen and says so; that is not what we came to see.
+    shell("Main.overview.hide(); Main.messageTray.getSources().forEach(s => s.destroy())")
     os.environ["WAYLAND_DISPLAY"] = next(p.name for p in RUN.glob("wayland-*") if not p.name.endswith(".lock"))
     window()
     time.sleep(.5)

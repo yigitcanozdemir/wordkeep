@@ -2,7 +2,9 @@
 
 **The name** is one word with one capital: Wordkeep. **The line** is "Dictation that keeps your words."
 
-**The mark** is a voice that settles into a line of text: `assets/icon.svg`. Do not recolour, stretch or outline it.
+**The mark** is a hamster that keeps your words in its cheeks. `assets/icon.svg` is the app icon, `icon-small.svg` is for 32 px and below, and `logo-light.svg` and `logo-dark.svg` carry the name. All are drawn by `scripts/logo.py`. Do not recolour, stretch or outline it.
+
+It has no name yet, it never speaks, and it stays out of the way while people work.
 
 ## Colour
 

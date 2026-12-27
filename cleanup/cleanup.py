@@ -15,7 +15,6 @@ import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-MODEL = os.environ.get("DICTATION_MODEL", "qwen3.5:4b")
 URL = "http://127.0.0.1:11434/api/chat"
 FILLERS = {"um", "uh", "uhm", "umm", "erm", "er", "hmm", "mm", "ah", "eh"}
 # Said twice on purpose more often than by stutter ("I like it, it looks good").
@@ -67,18 +66,43 @@ def squash(words):
     return "".join(norm(w) for w in words)
 
 
+def choice():
+    """What the person chose in the app: {'kind': 'rules'|'ollama'|'online', 'model', 'url', 'service'}."""
+    try:
+        with open(os.path.join(HERE, "app.json"), encoding="utf-8") as f:
+            return json.load(f).get("cleanup") or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+CHOICE = choice()
+
+
 def ask(text, terms, timeout=8):
-    body = {
-        "model": MODEL, "stream": False, "think": False, "keep_alive": -1,
-        "options": {"temperature": 0, "num_ctx": 4096, "num_predict": len(text.split()) * 3 + 60},
-        "messages": [
-            {"role": "system", "content": PROMPT.format(terms=", ".join(terms))},
-            {"role": "user", "content": text},
-        ],
-    }
-    req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    """Any failure here is caught by the caller, which then keeps the person's own words."""
+    messages = [{"role": "system", "content": PROMPT.format(terms=", ".join(terms))}, {"role": "user", "content": text}]
+    headers = {"Content-Type": "application/json", "User-Agent": "Wordkeep"}
+    if CHOICE.get("kind") == "rules":
+        return drop_fillers(text)
+    if CHOICE.get("kind") == "online":
+        with open(os.path.join(HERE, "keys", os.path.basename(CHOICE["service"])), encoding="utf-8") as f:
+            headers["Authorization"] = "Bearer " + f.read().strip()
+        url, body = CHOICE["url"] + "/chat/completions", {"model": CHOICE["model"], "messages": messages}
+    else:
+        url, body = URL, {
+            "model": CHOICE.get("model", "qwen3.5:4b"), "stream": False, "think": False, "keep_alive": -1,
+            "options": {"temperature": 0, "num_ctx": 4096, "num_predict": len(text.split()) * 3 + 60}, "messages": messages,
+        }
+    req = urllib.request.Request(url, json.dumps(body).encode(), headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)["message"]["content"].strip()
+        d = json.load(r)
+    return (d["choices"][0]["message"] if "choices" in d else d["message"])["content"].strip()
+
+
+def drop_fillers(text):
+    """Without a model: "So, um, I agree" becomes "So, I agree"."""
+    text = re.sub(r"(?<![\w'-])(?:um+|uh+m?|erm)(?![\w'-])[,.]?\s*", "", text, flags=re.I).strip()
+    return text[:1].upper() + text[1:]
 
 
 def is_term(new, old, names):
@@ -167,7 +191,8 @@ def chunks(text):
 
 def main():
     if "--warm" in sys.argv:
-        ask("Hello.", load_terms()[0], timeout=120)
+        if CHOICE.get("kind") in (None, "ollama"):  # only a local model has to be loaded
+            ask("Hello.", load_terms()[0], timeout=120)
         return
     said = sys.stdin.read().strip()
     try:

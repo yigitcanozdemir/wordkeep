@@ -1,0 +1,387 @@
+"""Which model turns the voice into text, and which one tidies it: what there is, what fits, how to switch.
+
+A switch is made on a copy of the settings. An online service is tried with a short sound first, the
+way a real dictation would reach it, and the real settings change only when that worked.
+"""
+import glob
+import ipaddress
+import json
+import os
+import re
+import shutil
+import signal
+import struct
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import wave
+from pathlib import Path
+
+from gi.repository import GLib
+
+import store
+
+MODELS = Path(store.HISTORY).parent / "models"
+KEYS = store.CONFIG.parent / "keys"
+OLLAMA = "http://127.0.0.1:11434"
+
+
+class Local:
+    def __init__(self, engine, name, title, about, size):
+        self.engine, self.name, self.title, self.about, self.size = engine, name, title, about, size
+        self.file = MODELS / (f"ggml-{name}.bin" if engine == "whisper" else name)
+
+    @property
+    def installed(self):
+        return self.file.exists()
+
+
+# Sizes are what Voxtype 1.4.3 downloads.
+LOCAL = [
+    Local("cohere", "cohere-transcribe-2.0-Q8_0.gguf", "Cohere 2.0", "Best with accents and names. 14 languages", 2352361856),
+    Local("cohere", "cohere-transcribe-2.0-nano-Q8_0.gguf", "Cohere 2.0 Nano", "Small and quick. 14 languages", 527797280),
+    Local("parakeet", "parakeet-ultra-Q8_0.gguf", "Parakeet Ultra", "Very fast", 740363168),
+    Local("gguf", "Qwen3-ASR-1.7B-Q8_0.gguf", "Qwen3-ASR", "30 languages", 2185030624),
+    Local("whisper", "large-v3-turbo", "Whisper Turbo", "Around 99 languages. Can repeat itself in long dictations", 1624555275),
+    Local("whisper", "small.en", "Whisper Small", "English only, for older computers", 487614201),
+    Local("whisper", "base.en", "Whisper Base", "English only, for very old computers", 147964211),
+]
+
+
+class Online:
+    """extra: settings that keep the promises here. No live streaming, because it skips the clean-up, and no rewording by the service."""
+    def __init__(self, id, title, model="", about="", preset=False, extra=(), api=None):
+        self.id, self.title, self.model, self.about, self.preset, self.extra, self.api = id, title, model, about, preset, extra, api
+
+
+ONLINE = [
+    Online("groq", "Groq", "whisper-large-v3-turbo", "Whisper, very fast", True, api="https://api.groq.com/openai/v1"),
+    Online("openai", "OpenAI", "gpt-transcribe", "GPT Transcribe", True, api="https://api.openai.com/v1"),
+    Online("mistral", "Mistral", "voxtral-mini-transcribe-3", "Voxtral", True, api="https://api.mistral.ai/v1"),
+    Online("together", "Together AI", "openai/whisper-large-v3", "Whisper", True, api="https://api.together.ai/v1"),
+    Online("deepgram", "Deepgram", "nova-3", "Nova", extra=(("deepgram.streaming", "false"),)),
+    Online("elevenlabs", "ElevenLabs", "", "Scribe", extra=(("elevenlabs.mode", "batch"),)),
+    Online("assemblyai", "AssemblyAI", None, "Dictation", extra=(("assemblyai.cleanup", "false"),)),
+    Online("soniox", "Soniox", "", "60 languages", extra=(("soniox.streaming", "false"),)),
+    Online("xai", "xAI", None, "Grok speech to text"),
+    Online("custom", "Your own server", "", "Anything that speaks the OpenAI format"),
+]
+
+
+def size(n):
+    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB"
+
+
+# ---- this computer
+
+def computer():
+    """{'gpu': name or None, 'vram': bytes, 'ram': bytes, 'cores': n}"""
+    gpu, vram = None, 0
+    if shutil.which("nvidia-smi"):
+        try:
+            r = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+                               capture_output=True, text=True, timeout=5)
+            for line in r.stdout.splitlines():
+                name, _, mb = line.rpartition(",")
+                if mb.strip().isdigit() and int(mb) * 2**20 > vram:
+                    gpu, vram = name.strip().removeprefix("NVIDIA ").removeprefix("GeForce "), int(mb) * 2**20
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    if not gpu:
+        for f in glob.glob("/sys/class/drm/card*/device/mem_info_vram_total"):
+            try:
+                n = int(Path(f).read_text())
+            except (OSError, ValueError):
+                continue
+            if n > vram:
+                gpu, vram = "AMD graphics", n
+    ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    return {"gpu": gpu, "vram": vram, "ram": ram, "cores": os.cpu_count() or 1}
+
+
+def suggested(pc):
+    """The name of the model to start with. The clean-up model needs about 4 GB of its own."""
+    if pc["vram"] >= 6 * 2**30:
+        return "cohere-transcribe-2.0-Q8_0.gguf"
+    if pc["vram"] >= 2 * 2**30 or (pc["cores"] >= 8 and pc["ram"] >= 7 * 10**9):
+        return "cohere-transcribe-2.0-nano-Q8_0.gguf"
+    return "small.en" if pc["cores"] >= 4 else "base.en"
+
+
+# ---- what is in use
+
+def current(c=None):
+    """('local', Local) or ('online', Online) or ('other', name)"""
+    c = c if c is not None else store.config()
+    engine = c.get("engine", "whisper")
+    part = c.get(engine, {})
+    if engine == "whisper" and part.get("mode") == "remote":
+        id = part.get("remote_provider") or "custom"
+        return next((("online", o) for o in ONLINE if o.id == id), ("other", id))
+    for o in ONLINE:
+        if o.id == engine and not o.preset:
+            return "online", o
+    name = part.get("model", "")
+    return next((("local", m) for m in LOCAL if m.engine == engine and m.name == name), ("other", name or engine))
+
+
+def where():
+    """Where the running engine works: 'graphics card', 'processor' or None when it is not running."""
+    try:
+        state = json.loads((store.RUN / "accel.json").read_text())["state"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return "graphics card" if state == "gpu" else "processor"
+
+
+# ---- switching
+
+def _run(args, text=None, timeout=60):
+    try:
+        r = subprocess.run(args, input=text, capture_output=True, text=True, timeout=timeout)
+        return r.returncode == 0, r.stdout, r.stderr
+    except subprocess.TimeoutExpired:
+        return False, "", "It took too long"
+    except OSError as e:
+        return False, "", str(e)
+
+
+def _reason(text):
+    """The useful line of an engine error, in words a person can use."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", text)
+    low = text.lower()
+    if re.search(r"\b401\b|\b403\b|invalid.{0,12}key|authentication failed|rejected the api key", low):
+        return "The key was not accepted"
+    if re.search(r"\b402\b|quota|insufficient|billing", low):
+        return "The key works, but there is no credit left"
+    if "429" in low:
+        return "Too many requests. Try again in a minute"
+    if "missing or incomplete" in low:
+        return "The model is not complete. Download it again"
+    if re.search(r"\b404\b|model.{0,30}not (found|exist)", low):
+        return "That model or address was not found"
+    if re.search(r"resolve|connect|network|timed? ?out|took too long|dns", low):
+        return "It could not be reached"
+    lines = [x.strip() for x in text.splitlines() if "error" in x.lower()] or text.strip().splitlines() or ["It did not work"]
+    return lines[-1][:140]
+
+
+def background(work, done):
+    def go():
+        try:
+            ok, message = work()
+        except Exception as e:  # the person must see a failure, whatever it was
+            ok, message = False, str(e)[:140]
+        GLib.idle_add(lambda: done(ok, message) and False)
+    threading.Thread(target=go, daemon=True).start()
+
+
+def _apply(changes, test):
+    """Makes the changes on a copy, tries it, then puts it in place and restarts. Goes back if the engine does not start."""
+    before = store.CONFIG.read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory(prefix="wordkeep-") as d:
+        copy = Path(d) / "config.toml"
+        copy.touch(0o600)
+        copy.write_text(before, encoding="utf-8")
+        for key, value in changes:
+            args = ["unset", key] if value is None else ["set", key, value]
+            ok, _out, err = _run([store.VOXTYPE, "-c", str(copy), "config", *args])
+            if not ok and value is not None:
+                return False, _reason(err)
+        if test:
+            sound = Path(d) / "try.wav"
+            with wave.open(str(sound), "wb") as w:  # a quiet hum: enough for a real request, and nobody's voice
+                w.setparams((1, 2, 16000, 0, "NONE", ""))
+                w.writeframes(b"".join(struct.pack("<h", 300 if i // 40 % 2 else -300) for i in range(24000)))
+            ok, _out, err = _run([store.VOXTYPE, "-c", str(copy), "transcribe", str(sound)], timeout=45)
+            if not ok:
+                return False, _reason(err)
+        after = copy.read_text(encoding="utf-8")
+    if store.CONFIG.read_text(encoding="utf-8") != before:
+        return False, "The settings changed meanwhile. Please try again"
+    store.write(store.CONFIG, after)
+    if _restart():
+        return True, ""
+    store.write(store.CONFIG, before)
+    _restart()
+    return False, "The engine did not start with it, so nothing was changed"
+
+
+def _restart():
+    """Waits for a dictation in progress to end, restarts, and says whether the engine came up."""
+    for _ in range(1800):
+        if store.state() in ("idle", "off", "stopped"):
+            break
+        time.sleep(1)
+    if not _run(["systemctl", "--user", "restart", "voxtype"])[0]:
+        return False
+    ready = 0
+    for _ in range(80):
+        time.sleep(.25)
+        up = _run(["systemctl", "--user", "is-active", "voxtype"])[1].strip() == "active"
+        ready = ready + 1 if up and store.state() == "idle" else 0
+        if ready >= 4:  # still there a second later: it did not fall over while loading
+            return True
+    return False
+
+
+def use_local(m, done):
+    changes = [("engine", m.engine), (f"{m.engine}.model", m.name)]
+    if m.engine == "whisper":
+        changes.append(("whisper.mode", "local"))
+    background(lambda: _apply(changes, False), done)
+
+
+def online_changes(o, model="", address="", keyed=False):
+    """The key file is named only for the person's own server: Voxtype would send a named one to every service."""
+    if o.preset or o.id == "custom":
+        return [("whisper.remote_endpoint", address if o.id == "custom" else None),
+                ("whisper.remote_provider", o.id if o.preset else None), ("whisper.remote_model", model or None),
+                ("whisper.remote_api_key_file", str(KEYS / o.id) if keyed and o.id == "custom" else None),
+                ("whisper.mode", "remote"), ("engine", "whisper")]
+    return [("engine", o.id), *o.extra, *([(f"{o.id}.model", model)] if model else [])]
+
+
+def safe_address(address):
+    """https anywhere, plain http only inside this computer or the home network: the key and the voice travel there."""
+    try:
+        u = urllib.parse.urlsplit(address)
+        host = u.hostname or ""
+    except ValueError:
+        return False
+    if u.scheme == "https":
+        return bool(host)
+    if u.scheme != "http":
+        return False
+    try:
+        return host == "localhost" or ipaddress.ip_address(host).is_private
+    except ValueError:
+        return False
+
+
+def use_online(o, key, model, address, done):
+    """Saves the key if one was typed, tries the service, and switches. A new key that fails is not kept."""
+    if o.id == "custom" and not safe_address(address):
+        done(False, "The address must start with https://, or be a computer in your own network")
+        return
+
+    def work():
+        file = KEYS / o.id
+        old = file.read_text() if file.exists() else None
+        if key:
+            ok, _out, err = _run([store.VOXTYPE, "keys", "set", o.id], key)
+            if not ok:
+                return False, _reason(err)
+        ok, message = _apply(online_changes(o, model, address, has_key(o)), True)
+        if not ok and key:
+            if old is None:
+                _run([store.VOXTYPE, "keys", "remove", o.id])
+            else:
+                _run([store.VOXTYPE, "keys", "set", o.id], old)
+        return ok, message
+    background(work, done)
+
+
+def has_key(o):
+    return (KEYS / o.id).exists()
+
+
+def forget_key(o, done):
+    background(lambda: (lambda r: (r[0], _reason(r[2]) if not r[0] else ""))(_run([store.VOXTYPE, "keys", "remove", o.id])), done)
+
+
+# ---- downloads
+
+class Download:
+    """One model on its way. Goes on while the window is open; the engine picks an interrupted one up again."""
+    active = {}
+
+    def __init__(self, m, done):
+        self.m, self.done, self.part, self.stopped, self.listeners = m, done, 0.0, False, []
+        Download.active[m.name] = self
+        self.proc = subprocess.Popen([store.VOXTYPE, "setup", "--download", "--model", m.name, "--progress-format", "json"],
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        message = ""
+        for line in self.proc.stdout:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("event") == "progress" and e.get("total"):
+                part = e["bytes"] / e["total"]
+                if part - self.part > .004 or part >= 1:
+                    self.part = part
+                    GLib.idle_add(self.tell)
+            elif e.get("event") == "error":
+                message = _reason(str(e.get("message") or e.get("error") or ""))
+        ok = self.proc.wait() == 0
+
+        def end():
+            Download.active.pop(self.m.name, None)
+            self.done(ok, "" if self.stopped else message or "The download stopped")
+        GLib.idle_add(lambda: end() and False)
+
+    def tell(self):
+        for f in list(self.listeners):
+            f(self.part)
+        return False
+
+    def stop(self):
+        self.stopped = True
+        try:
+            os.killpg(self.proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+
+
+def remove(m):
+    if current()[1] is m:
+        return False
+    m.file.unlink(missing_ok=True)
+    return True
+
+
+# ---- the clean-up model
+
+def tidy():
+    """{'kind': 'rules'|'ollama'|'online', 'model': …, 'service': …}"""
+    return store.prefs().get("cleanup") or {"kind": "ollama", "model": "qwen3.5:4b"}
+
+
+def ollama_models():
+    try:
+        with urllib.request.urlopen(OLLAMA + "/api/tags", timeout=2) as r:
+            found = json.load(r)["models"]
+    except (OSError, ValueError, KeyError):
+        return []
+    return sorted(((m["name"], m.get("size", 0)) for m in found if "completion" in m.get("capabilities", ["completion"])), key=lambda x: x[1])
+
+
+def use_tidy_online(o, key, model, done):
+    """Asks the service one tiny question before choosing it, with the same request the clean-up makes."""
+    def work():
+        secret = key or (KEYS / o.id).read_text().strip()
+        body = {"model": model, "messages": [{"role": "user", "content": "Reply with: ok"}]}
+        req = urllib.request.Request(o.api + "/chat/completions", json.dumps(body).encode(),
+                                     {"Content-Type": "application/json", "Authorization": f"Bearer {secret}", "User-Agent": "Wordkeep"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                json.load(r)["choices"][0]["message"]["content"]
+        except urllib.error.HTTPError as e:
+            return False, _reason(f"{e.code} {e.read(2000).decode(errors='replace')}")
+        except (OSError, ValueError, KeyError, IndexError):
+            return False, "It could not be reached"
+        if key:
+            ok, _out, err = _run([store.VOXTYPE, "keys", "set", o.id], key)
+            if not ok:
+                return False, _reason(err)
+        store.set_pref("cleanup", {"kind": "online", "service": o.id, "url": o.api, "model": model})
+        return True, ""
+    background(work, done)

@@ -14,10 +14,13 @@ desk() { # name, look, screen size
     chmod 700 "$h/run"
     cp "$repo/fonts/MonaSans.ttf" "$h/.local/share/fonts/"
     cp -r "$repo/overlay" "$h/.local/share/gnome-shell/extensions/wordkeep@wordkeep.local"
+    # The private bus also stands in for the system one: on the real one this desktop would mount disks and talk to the login screen.
     env -u DISPLAY -u WAYLAND_DISPLAY -u PULSE_SERVER HOME="$h" XDG_RUNTIME_DIR="$h/run" XDG_CONFIG_HOME="$h/.config" \
         XDG_DATA_HOME="$h/.local/share" XDG_STATE_HOME="$h/.state" XDG_CACHE_HOME="$h/.cache" PYTHONDONTWRITEBYTECODE=1 \
-        timeout 45 dbus-run-session -- python3 "$repo/scripts/shots.py" "$1" "$2" "$3" "$out" > "$tmp/$1.log" 2>&1 ||
+        timeout 45 dbus-run-session -- sh -c 'DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS exec python3 "$@"' sh "$repo/scripts/shots.py" "$1" "$2" "$3" "$out" > "$tmp/$1.log" 2>&1 ||
         { echo "$1 failed:" >&2; grep -vE 'dbus|portal|WARNING' "$tmp/$1.log" | tail -20 >&2; return 1; }
+    if grep -A12 Traceback "$tmp/$1.log" >&2; then return 1; fi
+    if [ -n "${KEEP_LOGS:-}" ]; then cp "$tmp/$1.log" "$out/"; fi
 }
 
 desk white white 1160x860 & a=$!

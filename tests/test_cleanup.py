@@ -42,6 +42,10 @@ class Fixes(unittest.TestCase):
         self.assertEqual(c.unstutter("the, the, the problem"), "the problem")
         self.assertEqual(c.unstutter("very very good"), "very very good")
 
+    def test_rules_only(self):
+        said = "So, um, I agree. Uh the umbrella is hers"
+        self.assertEqual(c.merge(said, c.drop_fillers(said), NAMES), "So, I agree. the umbrella is hers")
+
     @unittest.skipUnless(c.ORDINARY, "needs /usr/share/dict/words")
     def test_everyday_words_never_become_names(self):
         self.assertEqual(c.near_misses("the rest is a locker", ["Rust", "Docker"]), "the rest is a locker")

@@ -17,17 +17,35 @@
 | Part | What it does |
 |---|---|
 | `app/wordkeep.py` | The window: History, Names, Settings |
-| `app/store.py` | Reads and changes everything on disk. The only place where the app talks to Voxtype |
+| `app/store.py` | Reads and changes everything on disk. With `models.py`, the only place where the app talks to Voxtype |
+| `app/models.py` | Models and online services: what there is, what fits this computer, switching safely |
+| `app/models_page.py`, `app/parts.py` | The Models page, and the small builders every page uses |
 | `app/draw.py` | Icons, the live voice line, the strip of a day |
 | `overlay/` | The bar over other apps. A GNOME Shell extension, because GNOME gives ordinary windows no way to stay on top without being managed like a window |
 | `cleanup/cleanup.py` | Voxtype runs it on every dictation: text in, text out |
-| `scripts/` | `check.sh` runs every check, `shots.sh` takes pictures in a hidden desktop |
+| `scripts/` | `check.sh` runs every check, `shots.sh` takes pictures in a hidden desktop, `engine.py` tests a Voxtype version, `logo.py` draws the logo files |
 
 ## Voxtype is the engine, unchanged
 
 Wordkeep uses released versions of Voxtype through its commands, settings and files. It carries no changes of its own to Voxtype. An engine bug is reported or fixed there. This keeps Wordkeep small, and lets another engine take its place one day.
 
 A new Voxtype version is supported after it has been tested with Wordkeep. Today that is 1.4.3.
+
+## Switching models
+
+`models.py` never edits the real settings first. It changes a copy, and for an online service it sends one short hum through that copy, the way a real dictation would go. Only when that works is the copy put in place and the engine restarted. If the engine does not come up, the old settings go back.
+
+Voxtype has its own key test (`voxtype keys check`). We do not use it, because in 1.4.3 it calls a wrong address for Groq, OpenAI, Mistral and Together AI and reports a good key as broken.
+
+Some services stream live or rewrite text by default. Live streaming skips our clean-up, and rewriting breaks our promise, so `ONLINE` in `models.py` turns both off.
+
+## A new Voxtype version
+
+1. Run `scripts/engine.py path/to/new/voxtype`. All checks must pass.
+2. Paste into a few apps by hand. No script covers that.
+3. Raise the supported version here, in the README and in the changelog.
+
+If something fails, report it to Voxtype and stay on the old version.
 
 ## The clean-up
 
@@ -38,5 +56,6 @@ The language model only makes a suggestion. `merge()` lines it up with what was 
 | What | Where |
 |---|---|
 | Names | `~/.config/voxtype/terms.txt` |
+| Keys for online services | `~/.config/voxtype/keys/`, readable only by the person |
 | Settings | `~/.config/voxtype/config.toml`, and `app.json` for the look |
 | History | `~/.local/share/voxtype/history/`, one file a day |
