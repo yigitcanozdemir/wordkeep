@@ -20,8 +20,7 @@ enabled = false
 
 [{engine}]
 model = "{model}"
-language = "en"
-
+{language}
 [output]
 mode = "paste"
 driver_order = ["ydotool", "clipboard"]
@@ -39,7 +38,7 @@ command = "{cleanup}"
 timeout_ms = 30000
 
 [text]
-language = "en"
+language = "{code}"
 filter_filler_words = true
 format_numbers = false
 
@@ -59,15 +58,19 @@ def needed():
     return store.OURS and not store.CONFIG.exists()
 
 
-def write_settings(engine, model):
+def write_settings(engine, model, code="en"):
     """The settings and an empty list of names. Tidying starts with simple rules, which need no other program."""
     store.CONFIG.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if not store.TERMS.exists():
         store.TERMS.write_text("# One name a line. After = come the ways it is misheard, with commas between.\n", encoding="utf-8")
     if "cleanup" not in store.prefs():
         store.set_pref("cleanup", {"kind": "rules"})
+    if code != "en":
+        store.set_languages([code], code)
     if not store.CONFIG.exists():
-        store.write(store.CONFIG, CONFIG.format(engine=engine, model=model, cleanup=store.CLEANUP))
+        store.write(store.CONFIG, CONFIG.format(
+            engine=engine, model=model, code=code, language="" if engine == "parakeet" else f'language = "{code}"\n',
+            cleanup=store.CLEANUP if code == "en" else f"{store.CLEANUP} --language {code}"))
 
 
 def take_shortcut(accel=KEYS):

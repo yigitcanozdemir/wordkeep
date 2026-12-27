@@ -246,10 +246,11 @@ class Tabs(Gtk.Box):
     def __init__(self, items, act):
         super().__init__(homogeneous=True, halign=Gtk.Align.START, valign=Gtk.Align.CENTER, accessible_role=Gtk.AccessibleRole.TAB_LIST)
         self.add_css_class("tabs")
-        self.keys, self.act, self.buttons, self.at = [k for k, *_ in items], act, [], 0.0
+        self.keys, self.act, self.buttons, self.icons, self.at = [k for k, *_ in items], act, [], [], 0.0
         for key, text, icon in items:
             inside = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
             inside.append(Icon(icon, 19))
+            self.icons.append(inside.get_first_child())
             inside.append(Gtk.Label(label=text))
             b = Gtk.Button(child=inside, accessible_role=Gtk.AccessibleRole.TAB)
             b.connect("clicked", lambda _b, k=key: self.choose(k))
@@ -260,6 +261,11 @@ class Tabs(Gtk.Box):
         self.slide.set_easing(Adw.Easing.EASE_OUT_CUBIC)
         self.key = self.keys[0]
         self.tell()
+
+    def narrow(self, on):
+        """Words only, where five choices with pictures do not fit."""
+        for icon in self.icons:
+            icon.set_visible(not on)
 
     def move(self, value):
         self.at = value

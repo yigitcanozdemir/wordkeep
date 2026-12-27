@@ -1,0 +1,124 @@
+"""The languages a person dictates in: up to two at hand, one of them on, each with its own model."""
+import models
+import store
+
+# code: (English name, its own name)
+NAMES = {
+    "ar": ("Arabic", "العربية"), "bg": ("Bulgarian", "Български"), "cs": ("Czech", "Čeština"), "da": ("Danish", "Dansk"),
+    "de": ("German", "Deutsch"), "el": ("Greek", "Ελληνικά"), "en": ("English", "English"), "es": ("Spanish", "Español"),
+    "et": ("Estonian", "Eesti"), "fa": ("Persian", "فارسی"), "fi": ("Finnish", "Suomi"), "fr": ("French", "Français"),
+    "hi": ("Hindi", "हिन्दी"), "hr": ("Croatian", "Hrvatski"), "hu": ("Hungarian", "Magyar"), "id": ("Indonesian", "Bahasa Indonesia"),
+    "it": ("Italian", "Italiano"), "ja": ("Japanese", "日本語"), "ko": ("Korean", "한국어"), "lt": ("Lithuanian", "Lietuvių"),
+    "lv": ("Latvian", "Latviešu"), "mk": ("Macedonian", "Македонски"), "ms": ("Malay", "Bahasa Melayu"), "nl": ("Dutch", "Nederlands"),
+    "pl": ("Polish", "Polski"), "pt": ("Portuguese", "Português"), "ro": ("Romanian", "Română"), "ru": ("Russian", "Русский"),
+    "sk": ("Slovak", "Slovenčina"), "sl": ("Slovenian", "Slovenščina"), "sv": ("Swedish", "Svenska"), "th": ("Thai", "ไทย"),
+    "tr": ("Turkish", "Türkçe"), "uk": ("Ukrainian", "Українська"), "vi": ("Vietnamese", "Tiếng Việt"), "zh": ("Chinese", "中文"),
+}
+
+
+def name(code):
+    return NAMES.get(code, (code, code))[0]
+
+
+def speakers(code):
+    """The models on offer for a language."""
+    return [m for m in models.LOCAL if code in m.speaks]
+
+
+def best(code, pc):
+    """The model to suggest: the usual one for this computer if it speaks the language, or the best that does."""
+    usual = models.suggested(pc)
+    fits = speakers(code)
+    first = next((m for m in fits if m.name == usual), None)
+    if first:
+        return first
+    order = ("gguf", "parakeet", "whisper") if pc["vram"] >= 4 * 2**30 else ("parakeet", "whisper")
+    return next((m for engine in order for m in sorted(fits, key=lambda m: m.size) if m.engine == engine), None)
+
+
+def model(code, c=None):
+    """The model a language uses now, or None."""
+    c = c if c is not None else store.config()
+    if code == store.pair()[0]:
+        kind, m = models.current(c)
+        return m if kind == "local" else None
+    p = c.get("profiles", {}).get(store.profile(code), {})
+    return next((m for m in models.LOCAL if (m.engine, m.name) == (p.get("engine"), p.get("model"))), None)
+
+
+def current(c=None):
+    """Like models.current(), for the language that is on."""
+    code = store.language()
+    if code == store.pair()[0]:
+        return models.current(c)
+    m = model(code, c)
+    return ("local", m) if m else ("other", name(code))
+
+
+def used(m):
+    """Another language may need a model that this one does not use."""
+    return any(model(code) is m for code in store.pair())
+
+
+def use(m, done):
+    """Another model for the language that is on."""
+    codes = store.pair()
+    if len(codes) == 1:
+        models.use_local(m, done)
+    else:
+        choose(*codes, {**{code: model(code) for code in codes}, store.language(): m}, done)
+
+
+def tidying(on, done):
+    """The clean-up on or off, in every language at hand."""
+    first, *rest = store.pair()
+    changes = [("output.post_process.command", cleanup(first) if on else None)]
+    changes += [(f"profiles.{store.profile(code)}.post_process_command", cleanup(code) if on else None) for code in rest]
+    models.background(lambda: models._apply(changes, False), done)
+
+
+def cleanup(code):
+    return store.CLEANUP if code == "en" else f"{store.CLEANUP} --language {code}"
+
+
+def plain_changes(code, m):
+    """The first language is the engine's own setup."""
+    changes = [("engine", m.engine), (f"{m.engine}.model", m.name), ("text.language", code), ("output.post_process.command", cleanup(code))]
+    if m.engine != "parakeet":  # it finds the language by itself and has no setting for it
+        changes.append((f"{m.engine}.language", code))
+    return changes + ([("whisper.mode", "local")] if m.engine == "whisper" else [])
+
+
+def profile_changes(code, m):
+    p = f"profiles.{store.profile(code)}"
+    return [(p, None), (f"{p}.engine", m.engine), (f"{p}.model", m.name), (f"{p}.post_process_command", cleanup(code)),
+            *([] if m.engine == "parakeet" else [(f"{p}.language", code)])]
+
+
+def choose(first, second, chosen, done):
+    """Puts one or two languages at hand. chosen: {code: Local}. The settings are tried first, and nothing changes when they fail."""
+    old = store.pair()
+    for code in filter(None, (first, second)):
+        if not chosen.get(code):
+            if code == first == old[0]:
+                continue  # an online service or a model of their own stays as it is
+            done(False, f"Choose a model for {name(code)}")
+            return
+        if code not in chosen[code].speaks:
+            done(False, f"{chosen[code].title} does not speak {name(code)}")
+            return
+    for code in filter(None, (first, second)):
+        if chosen.get(code) and not chosen[code].installed:
+            done(False, f"{chosen[code].title} is not downloaded yet")
+            return
+    changes = plain_changes(first, chosen[first]) if chosen.get(first) else []
+    changes += [(f"profiles.{store.profile(code)}", None) for code in old[1:] if code != second]
+    changes += profile_changes(second, chosen[second]) if second else []
+
+    def work():
+        ok, message = models._apply(changes, False)
+        if ok:
+            now = store.language()
+            store.set_languages([first] + ([second] if second else []), now if now in (first, second) else first)
+        return ok, message
+    models.background(work, done)

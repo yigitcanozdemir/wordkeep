@@ -1,8 +1,9 @@
 """The first start: check the keys and the microphone, name some names while the speech model arrives, read them aloud."""
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk  # noqa: E402
+from gi.repository import GLib, Gtk  # noqa: E402
 
+import languages  # noqa: E402
 import models  # noqa: E402
 import start  # noqa: E402
 import store  # noqa: E402
@@ -13,16 +14,18 @@ from parts import Words, box, button, empty, info, label  # noqa: E402
 class WelcomePage(Gtk.Box):
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
-        self.win, self.model, self.ready = win, None, False
+        self.win, self.model, self.ready, self.pc, self.code = win, None, False, None, "en"
 
     def open(self):
         """The computer is looked at off the interface thread; the page is there at once."""
         self.taken = start.take_shortcut()
+        spoken = (GLib.get_language_names()[0] or "").split("_")[0]
+        self.code = spoken if spoken in languages.NAMES else "en"
         self.basics()
 
         def look():
-            name = models.suggested(models.computer())
-            self.model = next(m for m in models.LOCAL if m.name == name)
+            self.pc = models.computer()
+            self.model = languages.best(self.code, self.pc)
             return True, ""
         models.background(look, lambda *_: self.basics())
 
@@ -44,6 +47,13 @@ class WelcomePage(Gtk.Box):
         rows.append(self.row(Icon("keyboard", 22), "Press to talk, and again to stop", keys, first=True))
         if self.taken:
             rows.append(label(f"Ctrl and Space already belong to “{self.taken}”, so choose other keys.", "sub", "small", wrap=True, margin_bottom=12))
+        names = sorted(((code, languages.name(code)) for code in languages.NAMES), key=lambda n: n[1])
+        speak = Gtk.DropDown.new_from_strings([n for _c, n in names])
+        speak.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+        speak.set_enable_search(True)
+        speak.set_selected([c for c, _n in names].index(self.code))
+        speak.connect("notify::selected", lambda d, _p: self.speaks(names[d.get_selected()][0]) if d.get_selected() < len(names) else None)
+        rows.append(self.row(Icon("globe", 22), "I speak", speak, about="You can add a second language later, in Settings"))
         found, now = store.microphones(), store.microphone()
         if found:
             values = [None] + [v for v, _t in found]
@@ -61,6 +71,12 @@ class WelcomePage(Gtk.Box):
         go.set_sensitive(bool(m))
         self.append(box(go, margin_top=26))
         go.grab_focus()  # Enter is enough for whoever likes what they see
+
+    def speaks(self, code):
+        self.code = code
+        if self.pc:
+            self.model = languages.best(code, self.pc)
+        self.basics()
 
     def fetch(self):
         """Names while the model is on its way."""
@@ -107,7 +123,7 @@ class WelcomePage(Gtk.Box):
 
     def switch_on(self):
         """The settings are written last, so a first start that was broken off begins again."""
-        start.write_settings(self.model.engine, self.model.name)
+        start.write_settings(self.model.engine, self.model.name, self.code)
         self.status.set_text("Starting")
         empty(self.line)
 

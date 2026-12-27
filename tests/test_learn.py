@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import learn  # noqa: E402
 import store  # noqa: E402
 
-ABOUT, LIKE, MORE = learn.SENTENCES
+ABOUT, LIKE, MORE = learn.SENTENCES["en"]
 
 
 class Heard(unittest.TestCase):
