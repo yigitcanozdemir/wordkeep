@@ -152,6 +152,11 @@ def memory(pc):
         return None
     now = {"speech": 0, "tidy": 0, "used": 0, "total": pc["vram"]}
     ok, out, _err = _run(["nvidia-smi", "--query-compute-apps=used_memory,process_name", "--format=csv,noheader,nounits"], timeout=5)
+    # Ollama and its engine may be busy for another program: they count only when they tidy for us.
+    kind = tidy()["kind"]
+
+    def ours(name):
+        return kind == "own" and "wordkeep-models" in name or kind == "ollama" and "ollama" in name
     if not ok:
         try:
             now["used"] = max(int(Path(f).read_text()) for f in glob.glob("/sys/class/drm/card*/device/mem_info_vram_used"))
@@ -161,7 +166,7 @@ def memory(pc):
     for line in out.splitlines():
         mb, _, name = line.partition(",")
         if mb.strip().isdigit():
-            part = "speech" if "voxtype" in name else "tidy" if re.search(r"ollama|llama-server", name) else None
+            part = "speech" if "voxtype" in name else "tidy" if ours(name.strip()) else None
             if part:
                 now[part] += int(mb) * 2**20
     ok, out, _err = _run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], timeout=5)

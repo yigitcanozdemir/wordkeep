@@ -105,6 +105,16 @@ class Leftovers(unittest.TestCase):
             self.assertEqual(opener.return_value.open.call_count, asked)
 
 
+class MemoryUse(unittest.TestCase):
+    def test_what_other_programs_run_is_not_counted_as_the_clean_up(self):
+        apps = "3000, /data/wordkeep-models/llama-b1/llama-server\n14000, /usr/local/lib/ollama/llama-server\n4000, /usr/lib/voxtype/voxtype-vulkan\n"
+        answers = lambda args, **_: (True, apps if "compute-apps" in args[1] else "22000\n", "")  # noqa: E731
+        for kind, mb in (("own", 3000), ("ollama", 14000), ("online", 0), ("rules", 0)):
+            with mock.patch.object(m, "_run", answers), mock.patch.object(m, "tidy", return_value={"kind": kind}):
+                now = m.memory({"vram": 24 * GB})
+            self.assertEqual((now["speech"], now["tidy"], now["used"]), (4000 * 2**20, mb * 2**20, 22000 * 2**20), kind)
+
+
 class Settings(unittest.TestCase):
     """A stand-in for Voxtype keeps the settings, and refuses what the test wants it to."""
     def setUp(self):

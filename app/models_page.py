@@ -189,7 +189,7 @@ class ModelsPage(Gtk.Box):
         if kind == "online":
             art = box(Icon("mic", 46), label("· · ·", "words"), Icon("globe", 72), gap=16, height_request=132, halign=Gtk.Align.END)
         tile = box(box(top, art, gap=20), vertical=True, gap=16, classes=("tile", "rest"), margin_top=18)
-        if mem and mem["total"] and kind != "online" and self.language() == store.language():  # what is loaded now belongs to the language that is on
+        if mem and mem["total"] and kind != "online":
             mine = mem["speech"] + mem["tidy"]
             other = max(0, mem["used"] - mine)
             tile.append(Memory(((mem["speech"], 1), (mem["tidy"], .62), (other, .3)), mem["total"]))
