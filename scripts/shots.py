@@ -87,6 +87,9 @@ def window():
     from gi.repository import GLib, Gtk
     store.set_shortcut("<Control>space")
     models.ollama_models = lambda: [("qwen3.5:4b", 3389983735)]  # not what is on the computer that takes the pictures
+    if os.environ.get("GPU"):  # how another card looks
+        pc = models.computer()
+        models.computer = lambda: {**pc, "gpu": os.environ["GPU"]}
     app = wordkeep.App()
 
     def live():

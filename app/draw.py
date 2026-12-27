@@ -127,6 +127,23 @@ def circle(x, y, r):
     return b.to_path()
 
 
+def card_name(gpu):
+    """The name in three lines that fit between the fans: ('RTX', '4090', 'Laptop'). Whole words, the number large."""
+    extra = {"gpu", "graphics", "generation", "edition", "workstation", "server", "with", "design", "nvidia", "geforce", "amd", "intel", "(tm)", "(r)"}
+    words = [w for w in gpu.split() if w.lower() not in extra] or gpu.split()
+    at = next((i for i, w in enumerate(words) if any(c.isdigit() for c in w)), 0)
+
+    def fit(some, most=9):
+        line = ""
+        for w in some:
+            if len(f"{line} {w}".strip()) > most:
+                break
+            line = f"{line} {w}".strip()
+        return line
+    number = words[at] if len(words[at]) <= 8 else words[at].split("-")[0][:8]
+    return fit(words[:at]), number, fit(words[at + 1:])
+
+
 class Computer(Gtk.Widget):
     """What the model runs on, drawn: this graphics card by name, or a processor with as many cores as there are."""
     __gtype_name__ = "VxComputer"
@@ -135,6 +152,7 @@ class Computer(Gtk.Widget):
         super().__init__(width_request=290, height_request=132, valign=Gtk.Align.CENTER, halign=Gtk.Align.END)
         self.gpu, self.cores = gpu, cores
         self.update_property([Gtk.AccessibleProperty.LABEL], [gpu or f"Processor with {cores} threads"])
+        self.set_tooltip_text(gpu)
 
     def do_snapshot(self, s):
         ink, paper = self.get_color(), rgba("#FFD61F")
@@ -160,14 +178,11 @@ class Computer(Gtk.Widget):
             line.set_line_cap(Gsk.LineCap.ROUND)
             s.append_stroke(blades.to_path(), line, ink)
             s.append_fill(circle(x, 60, 11), Gsk.FillRule.WINDING, ink)
-        words = self.gpu.split()
-        at = next((i for i, w in enumerate(words) if any(c.isdigit() for c in w)), 0)
-        big, small = words[at][:7], " ".join(words[:at]) or " ".join(words[at + 1:])
-        write(self, s, big, 20 if len(big) < 6 else 15, 152, 66, paper)
-        if small and small != big:
-            write(self, s, small[:9], 12, 152, 48, paper, 640)
-        if at and words[at + 1:]:
-            write(self, s, " ".join(words[at + 1:])[:9], 12, 152, 84, paper, 640)
+        above, big, below = card_name(self.gpu)
+        write(self, s, big, 20 if len(big) < 6 else 15 if len(big) < 8 else 13, 152, 66, paper)
+        for text, y in ((above, 48), (below, 84)):
+            if text:
+                write(self, s, text, 12, 152, y, paper, 640)
 
     def processor(self, s, ink, paper):
         for i in range(8):

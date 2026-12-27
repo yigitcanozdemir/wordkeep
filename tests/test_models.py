@@ -11,6 +11,7 @@ if "scratch-home" not in os.environ.get("HOME", ""):
     os.environ["HOME"] = _home.name
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import models as m  # noqa: E402
+from draw import card_name  # noqa: E402
 
 GB = 2**30
 
@@ -29,6 +30,15 @@ class Suggestion(unittest.TestCase):
         names = {x.name for x in m.LOCAL}
         for pc in ((24, 16, 64), (0, 8, 16), (0, 4, 8), (0, 2, 4)):
             self.assertIn(self.pick(*pc), names)
+
+
+class CardName(unittest.TestCase):
+    def test_long_names_keep_whole_words(self):
+        for gpu, lines in (("RTX 3090 Ti", ("RTX", "3090", "Ti")), ("RTX 4070 Ti SUPER", ("RTX", "4070", "Ti SUPER")), ("RTX 4090 Laptop GPU", ("RTX", "4090", "Laptop")),
+                           ("RTX PRO 6000 Blackwell Workstation Edition", ("RTX PRO", "6000", "Blackwell")), ("RTX 2000 Ada Generation", ("RTX", "2000", "Ada")),
+                           ("Tesla V100-SXM2-32GB", ("Tesla", "V100", "")), ("Quadro RTX 5000 with Max-Q Design", ("Quadro", "5000", "Max-Q")),
+                           ("GTX 1660 SUPER", ("GTX", "1660", "SUPER")), ("TITAN RTX", ("", "TITAN", "RTX")), ("AMD graphics", ("", "AMD", "graphics"))):
+            self.assertEqual(card_name(gpu), lines)
 
 
 class InUse(unittest.TestCase):
