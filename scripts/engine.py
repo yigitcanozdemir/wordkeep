@@ -112,7 +112,9 @@ esac
         tests(home, run, wav, f"http://127.0.0.1:{server.server_port}/v1")
     finally:
         if (tmp / "pid").exists():
-            subprocess.run(["kill", (tmp / "pid").read_text().strip()], capture_output=True)
+            pid = (tmp / "pid").read_text().strip()
+            subprocess.run(["kill", pid], capture_output=True)
+            subprocess.run(["timeout", "10", "tail", f"--pid={pid}", "-f", "/dev/null"])  # it writes into the folder until it ends
         subprocess.run(["pactl", "unload-module", sink], env=real)
         if not all(results) and (tmp / "daemon.log").exists():
             print("--- engine log\n" + (tmp / "daemon.log").read_text()[-1500:])
@@ -133,7 +135,7 @@ def tests(home, run, wav, address):
     conf = home / ".config/voxtype/config.toml"
     conf.write_text('engine = "whisper"\nstate_file = "auto"\n\n[hotkey]\nenabled = false\n\n[audio]\ndevice = "default"\nsample_rate = 16000\n'
                     'max_duration_secs = 60\n\n[whisper]\nmodel = "base.en"\n\n[output]\nmode = "paste"\n\n[output.notification]\non_transcription = false\n\n'
-                    '[history]\nenabled = true\n')
+                    '[history]\nenabled = true\n\n[tray]\nenabled = false\n')
     sys.path.insert(0, str(ROOT / "app"))
     sys.dont_write_bytecode = True
     import models
@@ -174,7 +176,10 @@ def tests(home, run, wav, address):
             time.sleep(.02)
         live = store.state()
         time.sleep(.3)
-        subprocess.run(["pw-play", "--target", SINK, str(sound)], timeout=seconds + 10)
+        if sound:
+            subprocess.run(["pw-play", "--target", SINK, str(sound)], timeout=seconds + 10)
+        else:
+            time.sleep(seconds)
         time.sleep(.3)
         t = time.monotonic()
         vox("record", "stop")
@@ -252,6 +257,9 @@ def tests(home, run, wav, address):
             link.rmdir()
             link.symlink_to(side / "first")
             models._apply([("engine", m.engine), (f"{m.engine}.model", m.name), ("whisper.mode", "local")], False)
+            ok = models.get_detector() and models._applied(list(models.DETECTOR.items()), False)[0]
+            short = [dictate(None, s)[1] for s in (.3, .3, .8, 1.5)]
+            check("writes nothing when nobody spoke", ok and not any(short), str(short))
             (side / "second").mkdir()
             t = time.monotonic()
             ok, why = place.move(side / "second", lambda _part: None)

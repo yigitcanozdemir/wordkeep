@@ -6,7 +6,15 @@ set -euo pipefail
 out=$(mkdir -p "${1:?usage: scripts/shots.sh <folder>}" && cd "$1" && pwd)
 repo=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
-trap 'rm -rf "${tmp:?}"' EXIT
+# The hidden desktops leave their microphone helpers behind. Only those that run in our folder are ended.
+# shellcheck disable=SC2329  # the trap calls it
+finish() {
+    for p in $(pgrep -f voxtype-audio-bridge); do
+        if grep -qzF "XDG_RUNTIME_DIR=$tmp/" "/proc/$p/environ" 2>/dev/null; then kill "$p" 2>/dev/null || true; fi
+    done
+    rm -rf "${tmp:?}"
+}
+trap finish EXIT
 
 desk() { # name, look, screen size
     local h="$tmp/$1"

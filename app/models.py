@@ -279,6 +279,25 @@ def use_microphone(name, done):
     background(work, done)
 
 
+DETECTOR = {"vad.enabled": "true", "vad.backend": "whisper", "vad.threshold": "0.5"}
+
+
+def get_detector():
+    """A small model of 0.9 MB that hears whether anybody spoke. Without it the speech models write "Okay" for silence.
+    The engine downloads and checks it."""
+    return _run([store.VOXTYPE, "setup", "vad"], timeout=120)[0] and (MODELS / "ggml-silero-vad.bin").exists()
+
+
+def notice_silence(done):
+    """For settings from before Wordkeep did this. What somebody chose stays, and without a network the next opening tries again."""
+    def work():
+        with _one:
+            if not store.CONFIG.exists() or "vad" in store.config():
+                return True, ""
+            return _applied(list(DETECTOR.items()), False) if get_detector() else (False, "")
+    background(work, done)
+
+
 def put_back(settings):
     """The settings as they were, when a later step of the same change failed."""
     store.write(store.CONFIG, settings)

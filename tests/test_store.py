@@ -48,6 +48,11 @@ class History(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].fixed, [(2, 3, "cloud")])
 
+    def test_keys_pressed_by_accident_leave_no_row(self):
+        line = lambda i, ms, outcome: json.dumps({"id": i, "ts_start": f"2026-01-02T10:00:0{i}+00:00", "audio_ms": ms, "outcome": outcome}) + "\n"  # noqa: E731
+        (s.HISTORY / "2026-01-02.jsonl").write_text(line("1", 400, "no_speech") + line("2", 9000, "no_speech") + line("3", 400, "failed"))
+        self.assertEqual([d.id for d in s.dictations()], ["3", "2"])  # speech that was missed, and what failed, must be seen
+
     def test_days_the_engine_packed_stay_visible(self):
         s.HISTORY.mkdir(parents=True, exist_ok=True)
         line = lambda i, text: json.dumps({"id": i, "ts_start": f"2026-01-0{i}T10:00:00+00:00", "text": text, "outcome": "delivered"}) + "\n"  # noqa: E731

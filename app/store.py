@@ -154,7 +154,7 @@ def _day(file):
                     d = Dictation(json.loads(line))
                 except (ValueError, KeyError):
                     continue
-                if d.outcome != "cancelled":
+                if d.outcome != "cancelled" and not (d.outcome == "no_speech" and d.seconds < 2):  # the keys pressed by accident
                     found.append(d)
         _days[file] = mark, found
     return _days[file][1]
