@@ -3,6 +3,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, Pango  # noqa: E402
 
+import languages  # noqa: E402
 import models  # noqa: E402
 import store  # noqa: E402
 from draw import Computer, Icon, Logo, Memory, Ring, Tabs  # noqa: E402
@@ -37,7 +38,7 @@ class ModelsPage(Gtk.Box):
         empty(self.body)
         for d in models.Download.active.values():
             d.listeners.clear()
-        getattr(self, "draw_" + self.tabs.key)(*models.current())
+        getattr(self, "draw_" + self.tabs.key)(*languages.current())
 
     def grid(self, cells):
         g = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, min_children_per_line=1, max_children_per_line=2,
@@ -71,8 +72,9 @@ class ModelsPage(Gtk.Box):
 
     def draw_here(self, kind, now):
         self.body.append(self.hero(kind, now))
-        best = self.pc and models.suggested(self.pc)
-        self.grid(self.local(m, now, m.name == best) for m in sorted(models.LOCAL, key=lambda m: m.name != best))
+        code = store.language()
+        best = self.pc and languages.best(code, self.pc)
+        self.grid(self.local(m, now, m is best) for m in sorted(languages.speakers(code), key=lambda m: m is not best))
 
     def hero(self, kind, now):
         """The model in use on the machine it runs on, and how much of the memory that takes."""
@@ -98,9 +100,7 @@ class ModelsPage(Gtk.Box):
         return tile
 
     def local(self, m, now, best):
-        facts = [self.fact("globe", m.languages)] if m.languages else []
-        if m.languages == "English":
-            facts = [self.fact("globe", "EN")]
+        facts = [self.fact("globe", "EN" if m.speaks == {"en"} else str(len(m.speaks)))]
         facts.append(self.fact("disk", models.size(m.size)))
         if best:
             facts.insert(0, label("Best fit", "tag"))
@@ -116,12 +116,16 @@ class ModelsPage(Gtk.Box):
         if m is now:
             return self.cell(logo, m.title, facts, self.chosen(), None, f"{m.about}. In use")
         bin = button("", lambda: self.ask_delete(bin, m), icon="bin", tip=f"Delete {m.title}")
-        return self.cell(logo, m.title, facts, self.sign("ring"), lambda _b: self.busy or (self.wait(m), models.use_local(m, self.switched(m.title))),
-                         f"{m.about}. Use it", (bin,))
+        return self.cell(logo, m.title, facts, self.sign("ring"), lambda _b: self.busy or (self.wait(m), languages.use(m, self.switched(m.title))),
+                         f"{m.about}. Use it", () if languages.used(m) else (bin,))
 
     # ---- online
 
     def draw_online(self, kind, now):
+        first = store.pair()[0]
+        if store.language() != first:
+            self.body.append(label(f"An online service can be used for your first language, {languages.name(first)}.", "sub", wrap=True, margin_top=20))
+            return
         self.body.append(box(Icon("mic", 20), Icon("globe", 20), label("Your voice goes to the company you pick.", hexpand=True),
                              info("They may charge you. Your key stays in a private file on this computer, and Wordkeep always shows “Online” while you use one."),
                              gap=10, classes=("sub",), margin_top=20))

@@ -32,7 +32,7 @@ class Suggestion(unittest.TestCase):
 
 class InUse(unittest.TestCase):
     def test_local_online_and_unknown(self):
-        self.assertEqual(m.current({"engine": "whisper", "whisper": {"model": "small.en"}})[1].title, "Whisper Small")
+        self.assertEqual(m.current({"engine": "whisper", "whisper": {"model": "small.en"}})[1].title, "Whisper Small English")
         self.assertEqual(m.current({"engine": "whisper", "whisper": {"model": "small.en", "mode": "remote", "remote_provider": "groq"}})[1].id, "groq")
         self.assertEqual(m.current({"engine": "whisper", "whisper": {"mode": "remote", "remote_endpoint": "http://localhost"}})[1].id, "custom")
         self.assertEqual(m.current({"engine": "deepgram"})[1].id, "deepgram")

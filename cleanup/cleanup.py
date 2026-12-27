@@ -18,7 +18,17 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 if not os.path.exists(os.path.join(HERE, "terms.txt")):  # installed for everyone: the names are in the person's own folder
     HERE = os.path.expanduser("~/.config/voxtype")
 URL = "http://127.0.0.1:11434/api/chat"
-FILLERS = {"um", "uh", "uhm", "umm", "erm", "er", "hmm", "mm", "ah", "eh"}
+
+
+def language():
+    """The language of the dictation, from the command line. The rules below that rest on English words run only for English."""
+    given = sys.argv[sys.argv.index("--language") + 1:][:1] if "--language" in sys.argv else []
+    return given[0] if given and re.fullmatch(r"[a-z]{2,3}", given[0]) else "en"
+
+
+LANGUAGE = language()
+# "um" is a word in German and Portuguese, "er" in German and Turkish.
+FILLERS = {"um", "uh", "uhm", "umm", "erm", "er", "hmm", "mm", "ah", "eh"} if LANGUAGE == "en" else {"uhm", "hmm", "eee", "ııı"}
 # Said twice on purpose more often than by stutter ("I like it, it looks good").
 EMPHASIS = {"it", "that", "had", "is", "you", "very", "no", "yes", "really", "so", "too", "much", "many", "ok", "okay", "bye", "ha", "long"}
 CHUNK_WORDS = 120
@@ -34,21 +44,32 @@ Names: {terms}
 Reply with the text only."""
 
 
+def term_lines(file):
+    path = os.path.join(HERE, file)
+    if file != "terms.txt" and not os.path.exists(path):
+        return []  # nothing learned in this language yet
+    with open(path, encoding="utf-8") as f:
+        return [line.strip() for line in f if line.strip() and not line.strip().startswith("#")]
+
+
 def load_terms():
     """The names, what always becomes one, and what may be one: [(heard, name, what the name is)].
 
     A line of terms.txt is "Postgres: a database = post gress, post grass?". The question mark is for everyday
     words, which become the name only where the sentence is about it.
     """
-    terms, fixes, maybe = [], [], []
-    with open(os.path.join(HERE, "terms.txt"), encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
+    terms, fixes, maybe, what = [], [], [], {}
+    # Names are shared. How they are misheard belongs to one language: English is in terms.txt, Turkish in terms.tr.txt.
+    for file in ("terms.txt",) if LANGUAGE == "en" else ("terms.txt", f"terms.{LANGUAGE}.txt"):
+        for line in term_lines(file):
             left, _, heard = line.partition("=")
             name, _, about = left.strip().partition(": ")
-            terms.append(name)
+            if file == "terms.txt":
+                terms.append(name)
+                what[name.lower()] = about.strip()
+                if LANGUAGE != "en":
+                    continue
+            about = about or what.get(name.lower(), "")
             for h in (h.strip() for h in heard.split(",")):
                 if h.endswith("?"):
                     maybe.append((h.rstrip("? "), name, about.strip()))
@@ -59,6 +80,8 @@ def load_terms():
 
 
 def norm(word):
+    if LANGUAGE in ("tr", "az"):  # capital ı is I, and capital i is İ
+        word = word.replace("I", "ı").replace("İ", "i")
     return re.sub(r"[^\w]", "", word.lower().replace("’", "'"))
 
 
@@ -71,8 +94,8 @@ def ordinary(names=False):
         return set()
 
 
-ORDINARY = ordinary()
-KNOWN = ordinary(names=True)
+ORDINARY = ordinary() if LANGUAGE == "en" else set()
+KNOWN = ordinary(names=True) if LANGUAGE == "en" else set()
 
 
 def squash(words):
@@ -95,7 +118,8 @@ def ask(text, terms, timeout=8):
     """Any failure here is caught by the caller, which then keeps the person's own words."""
     if CHOICE.get("kind") == "rules":
         return drop_fillers(text)
-    messages = [{"role": "system", "content": PROMPT.format(terms=", ".join(terms))}, {"role": "user", "content": text}]
+    prompt = PROMPT.format(terms=", ".join(terms)) + (f"\nThe text is in the language with the code {LANGUAGE}. Answer in it." if LANGUAGE != "en" else "")
+    messages = [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
     return chat(messages, len(text.split()) * 3 + 60, timeout)
 
 
@@ -119,8 +143,10 @@ def chat(messages, most, timeout):
 
 def drop_fillers(text):
     """Without a model: "So, um, I agree" becomes "So, I agree"."""
-    text = re.sub(r"(?<![\w'-])(?:um+|uh+m?|erm)(?![\w'-])[,.]?\s*", "", text, flags=re.I).strip()
-    return text[:1].upper() + text[1:]
+    said = r"um+|uh+m?|erm" if LANGUAGE == "en" else r"uhm+|hmm+|eee+|ııı+"
+    text = re.sub(rf"(?<![\w'-])(?:{said})(?![\w'-])[,.]?\s*", "", text, flags=re.I).strip()
+    first = "İ" if text[:1] == "i" and LANGUAGE in ("tr", "az") else text[:1].upper()
+    return first + text[1:]
 
 
 def is_term(new, old, names, leave=()):
@@ -129,7 +155,7 @@ def is_term(new, old, names, leave=()):
     a, b = squash(new), squash(old)
     if a == b:
         return True
-    if b in leave:
+    if b in leave or LANGUAGE != "en":  # what sounds alike was only ever measured for English
         return False
     if a not in names or len(b) < 3:
         return False
@@ -149,7 +175,7 @@ def droppable(words, before, after):
     rest = [w for w in n if w and w not in FILLERS]
     if not rest:
         return True
-    if set(rest) <= EMPHASIS:
+    if set(rest) <= EMPHASIS or LANGUAGE != "en":  # "yavaş yavaş" is meant
         return False
     k = len(rest)
     return rest == [norm(w) for w in after[:k]] or rest == [norm(w) for w in before[-k:]]
@@ -277,6 +303,8 @@ def where_it_fits(text, maybe, until):
 
 def unstutter(text):
     """"the, the, the problem" becomes "the problem": small words only, never "very very"."""
+    if LANGUAGE != "en":
+        return text
     small = r"the|a|an|i|we|they|to|of|and|or|but|for|with|my|our|your"
     return re.sub(rf"\b({small})(?:,?\s+\1\b)+", lambda m: m.group(1), text, flags=re.I)
 

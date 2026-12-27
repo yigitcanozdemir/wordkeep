@@ -132,13 +132,22 @@ def window():
 
     def key_form():
         app.win.models_page.online_form(app.win.models_page.tabs, models.ONLINE[0])
+
+    def two():
+        with open(store.CONFIG, "a") as f:
+            f.write('\n[profiles.wordkeep-tr]\nengine = "gguf"\nmodel = "Qwen3-ASR-1.7B-Q8_0.gguf"\nlanguage = "tr"\n')
+        store.set_languages(["en", "tr"], "tr")
+        store.set_shortcut("<Control><Alt>space", store.SWAP)
+        app.win.language_changed()
+        tab(sets(), "Languages")
+
     def tab(tabs, key):
         app.win.popover and app.win.popover.popdown()
         tabs.choose(key)
     pages, sets = app_models, app_settings
     steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
              ("models-online", lambda: tab(pages(), "online")), ("key", key_form), ("models-tidy", lambda: tab(pages(), "tidy")),
-             ("settings", lambda: app.win.go("settings")), ("settings-writing", lambda: tab(sets(), "Writing")),
+             ("settings", lambda: app.win.go("settings")), ("settings-languages", two), ("settings-writing", lambda: tab(sets(), "Writing")),
              ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("welcome", lambda: app.win.welcome(True)), ("welcome-names", welcome_names),
              ("listening", lambda: (app.win.welcome(False), live()))]
     at = 1500

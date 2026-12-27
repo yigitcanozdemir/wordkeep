@@ -31,9 +31,9 @@ OLLAMA = "http://127.0.0.1:11434"
 
 
 class Local:
-    def __init__(self, engine, name, title, about, size, logo, languages):
+    def __init__(self, engine, name, title, about, size, logo, speaks):
         self.engine, self.name, self.title, self.about, self.size = engine, name, title, about, size
-        self.logo, self.languages = logo, languages
+        self.logo, self.speaks = logo, frozenset(speaks.split())
         self.file = MODELS / (f"ggml-{name}.bin" if engine == "whisper" else name)
 
     @property
@@ -41,15 +41,22 @@ class Local:
         return self.file.exists()
 
 
+# What each model file says about itself. Whisper knows 99; these are the ones the app has names for.
+COHERE = "en fr de it es pt el nl pl zh ja ko vi ar"
+QWEN = "zh en ar de fr es pt id it ko ru th vi ja tr hi ms nl sv da fi pl cs fa el ro hu mk"
+PARAKEET = "en de fr es it pt ru uk hr sl lv lt et fi sv da nl pl cs sk hu ro bg el"
+WHISPER = " ".join(sorted({*COHERE.split(), *QWEN.split(), *PARAKEET.split()}))
+
 # Sizes are what Voxtype 1.4.3 downloads.
 LOCAL = [
-    Local("cohere", "cohere-transcribe-2.0-Q8_0.gguf", "Cohere 2.0", "Best with accents and names", 2352361856, "cohere", "14"),
-    Local("cohere", "cohere-transcribe-2.0-nano-Q8_0.gguf", "Cohere 2.0 Nano", "Small and quick", 527797280, "cohere", "14"),
-    Local("parakeet", "parakeet-ultra-Q8_0.gguf", "Parakeet Ultra", "Very fast", 740363168, "nvidia", ""),
-    Local("gguf", "Qwen3-ASR-1.7B-Q8_0.gguf", "Qwen3-ASR", "Good with many languages", 2185030624, "qwen", "30"),
-    Local("whisper", "large-v3-turbo", "Whisper Turbo", "Knows the most languages. Can repeat itself in long dictations", 1624555275, "openai", "99"),
-    Local("whisper", "small.en", "Whisper Small", "For older computers", 487614201, "openai", "English"),
-    Local("whisper", "base.en", "Whisper Base", "For very old computers", 147964211, "openai", "English"),
+    Local("cohere", "cohere-transcribe-2.0-Q8_0.gguf", "Cohere 2.0", "Best with accents and names", 2352361856, "cohere", COHERE),
+    Local("cohere", "cohere-transcribe-2.0-nano-Q8_0.gguf", "Cohere 2.0 Nano", "Small and quick", 527797280, "cohere", COHERE),
+    Local("parakeet", "parakeet-ultra-Q8_0.gguf", "Parakeet Ultra", "Very fast", 740363168, "nvidia", PARAKEET),
+    Local("gguf", "Qwen3-ASR-1.7B-Q8_0.gguf", "Qwen3-ASR", "Good with many languages", 2185030624, "qwen", QWEN),
+    Local("whisper", "large-v3-turbo", "Whisper Turbo", "Knows the most languages. Can repeat itself in long dictations", 1624555275, "openai", WHISPER),
+    Local("whisper", "small", "Whisper Small", "Many languages, for older computers", 487601967, "openai", WHISPER),
+    Local("whisper", "small.en", "Whisper Small English", "For older computers", 487614201, "openai", "en"),
+    Local("whisper", "base.en", "Whisper Base English", "For very old computers", 147964211, "openai", "en"),
 ]
 
 

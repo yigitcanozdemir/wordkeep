@@ -47,7 +47,7 @@ class ReadPage(Gtk.Box):
         if store.state() not in ("idle", "off", "stopped"):
             self.win.say("Finish your dictation first")
             return
-        self.steps = [(name, s) for name in self.chosen for s in learn.SENTENCES]
+        self.steps = [(name, s) for name in self.chosen for s in learn.sentences()]
         self.at, self.waiting, self.failed = 0, 0, ""
         self.forms, self.unclear = {name: [] for name in self.chosen}, []
         empty(self)
@@ -156,7 +156,7 @@ class ReadPage(Gtk.Box):
             if common and judge:
                 field = self.win.field(store.about(name)[0], "a database, a colleague", f"What {name} is")
                 self.meaning[name] = field
-                row.append(box(label(f"What is {name}?", "sub", "small"), info(f"People also say “{common[0]}” and mean just that. With an answer, it changes only where the sentence fits. "
+                row.append(box(label(f"What is {name}?", "sub", "small"), info(f"“{common[0]}” can be an everyday word. With an answer, it changes only where the sentence fits. "
                                                                               "Without one, these words are not learned."), gap=4))
                 row.append(field)
             elif common:

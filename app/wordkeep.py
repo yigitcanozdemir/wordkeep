@@ -16,6 +16,8 @@ import store  # noqa: E402
 import models  # noqa: E402
 import start  # noqa: E402
 from draw import DayStrip, Icon, Logo, Mark, Tabs, Voice  # noqa: E402
+import languages  # noqa: E402
+from languages_page import Languages  # noqa: E402
 from models_page import ModelsPage  # noqa: E402
 from read_page import ReadPage  # noqa: E402
 from welcome_page import WelcomePage  # noqa: E402
@@ -87,7 +89,7 @@ class Tile(Gtk.Box):
 
     def show_rest(self):
         keys = self.win.keycaps()
-        go = button("Dictate", lambda: store.run([store.VOXTYPE, "record", "start", "--clipboard"]), "btn", "solid",
+        go = button("Dictate", lambda: store.run([store.VOXTYPE, *store.talk("start"), "--clipboard"]), "btn", "solid",
                     icon="mic", tip="Starts here and copies the text when you stop")
         self.buttons.append(go)
         if self.last:
@@ -237,7 +239,7 @@ class Window(Adw.ApplicationWindow):
         self.tile = Tile(self)
         self.stack.add_named(self.history_page(), "history")
         self.stack.add_named(self.names_page(), "names")
-        self.settings_tabs = Tabs((("Talking", "Talking", "mic"), ("Writing", "Writing", "teach"), ("Keeping", "History", "history"), ("App", "App", "look")),
+        self.settings_tabs = Tabs((("Talking", "Talking", "mic"), ("Languages", "Languages", "globe"), ("Writing", "Writing", "teach"), ("Keeping", "History", "history"), ("App", "App", "look")),
                                   lambda _key: self.fill_settings())
         self.settings_tabs.set_margin_top(18)
         self.settings_body = box(vertical=True, margin_top=14)
@@ -265,7 +267,8 @@ class Window(Adw.ApplicationWindow):
         keys.connect("key-pressed", self.on_key)
         self.add_controller(keys)
         self.show_model()
-        self.watches = [store.watch(store.CONFIG, self.show_model), store.watch(store.RUN / "accel.json", self.show_model), store.watch(store.HISTORY, self.reload_soon), store.watch(store.TERMS, self.names_changed)]
+        self.watches = [store.watch(store.CONFIG, self.show_model), store.watch(store.RUN / "accel.json", self.show_model), store.watch(store.HISTORY, self.reload_soon), store.watch(store.TERMS, self.names_changed), store.watch(store.PREFS, self.language_seen)]
+        self.spoken = store.language()
         self._soon = 0
         self.connect("close-request", self.on_close)
         self.reload()
@@ -280,6 +283,7 @@ class Window(Adw.ApplicationWindow):
     def fold(self, narrow):
         """The sidebar beside the page, or its icons above it. Neither during the first start."""
         self.narrow = narrow
+        self.settings_tabs.narrow(narrow)
         self.side.set_visible(not narrow and not self.new_here)
         self.small_nav.set_visible(narrow and not self.new_here)
         (self.sheet.add_css_class if narrow or self.new_here else self.sheet.remove_css_class)("alone")
@@ -318,13 +322,25 @@ class Window(Adw.ApplicationWindow):
         return side
 
     def show_model(self):
-        kind, m = models.current()
+        kind, m = languages.current()
         title = m if kind == "other" else m.title
         online, place = kind == "online", models.where()
         logo = Icon("server", 22) if getattr(m, "id", "") == "custom" else Logo(getattr(m, "logo", None) or getattr(m, "id", ""), title, 22)
         end = [Icon("globe", 18), label("Online", "small")] if online else [Icon("chip", 18)]
-        self.foot.set_child(box(logo, label(title, "strong", hexpand=True, ellipsize=Pango.EllipsizeMode.END), box(*end, gap=5, classes=("sub",)), gap=11))
+        self.foot.set_child(box(logo, label(title, "strong", hexpand=True, ellipsize=Pango.EllipsizeMode.END), *([label(store.language().upper(), "tag")] if len(store.pair()) > 1 else []), box(*end, gap=5, classes=("sub",)), gap=11))
         self.foot.set_tooltip_text(f"{title}, " + ("online" if online else f"on your {place}" if place else "on this computer"))
+
+    def language_seen(self):
+        """The keys swap it from outside the app."""
+        if self.spoken != store.language():
+            self.language_changed()
+            if self.stack.get_visible_child_name() == "settings":
+                self.fill_settings()
+
+    def language_changed(self):
+        self.spoken = store.language()
+        self.show_model()
+        self.names_changed()
 
     def scroll(self, child):
         child.set_margin_top(18)
@@ -385,8 +401,8 @@ class Window(Adw.ApplicationWindow):
         self.get_clipboard().set(text)
         self.say("Copied")
 
-    def keycaps(self):
-        accel = store.shortcut_settings().get_string("binding")
+    def keycaps(self, what=store.TALK):
+        accel = store.shortcut_settings(what).get_string("binding")
         row = box(gap=5)
         if not accel:
             row.append(label("Choose keys", "key"))
@@ -762,10 +778,14 @@ class Window(Adw.ApplicationWindow):
             choose([(300, "5 minutes"), (900, "15 minutes"), (1800, "30 minutes"), (3600, "1 hour")], limit, put("audio.max_duration_secs")))
         row("bar", "Show the bar while I talk", "At the bottom of the screen, over any app", switch(store.overlay_on(), store.set_overlay))
 
+        head("Languages")
+        if shown[0]:
+            page.append(Languages(self))
+
         head("Writing")
         tidy = bool(c.get("output", {}).get("post_process", {}).get("command"))
         row("broom", "Tidy what I say", "Drops “um” and stutters, fixes names. Never rewords you", switch(
-            tidy, lambda on: store.setting("output.post_process.command", store.CLEANUP if on else None, told)))
+            tidy, lambda on: languages.tidying(on, told)))
         row("clipboard", "Give my clipboard back", "What you had copied returns after the paste", switch(
             c.get("output", {}).get("restore_clipboard", False), put("output.restore_clipboard")))
 
@@ -841,7 +861,7 @@ class Window(Adw.ApplicationWindow):
         p = self.pop(parent, box(label("Delete every dictation? This can’t be undone.", wrap=True, max_width_chars=30),
                                  button("Delete all", yes, "btn", "bad"), vertical=True, gap=14, classes=("form",)))
 
-    def change_keys(self, parent):
+    def change_keys(self, parent, what=store.TALK):
         hint = label("Press the new keys", "strong")
         note = label("With Ctrl, Alt or Super, or an F key", "sub", "small", wrap=True, max_width_chars=32)
         form = box(hint, note, vertical=True, gap=4, classes=("form",), focusable=True, width_request=280)
@@ -861,13 +881,13 @@ class Window(Adw.ApplicationWindow):
                 note.set_text("Add Ctrl, Alt or Super, or you could not type that key any more")
                 return True
             accel = Gtk.accelerator_name(Gdk.keyval_to_lower(key), mods).replace("<Primary>", "<Control>")
-            used = store.shortcut_taken(accel)
+            used = store.shortcut_taken(accel, what)
             if used:
                 note.set_text(f"Your desktop already uses those for “{used}”")
                 return True
-            store.set_shortcut(accel)
+            store.set_shortcut(accel, what)
             p.popdown()
-            parent.set_child(self.keycaps())
+            parent.set_child(self.keycaps(what))
             self.tile.mode = None
             self.tile.refresh()
             self.say("Shortcut changed")

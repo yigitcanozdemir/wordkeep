@@ -12,14 +12,25 @@ from pathlib import Path
 
 import store
 
-SENTENCES = ("I talked about {} yesterday.", "We really like {} here.", "Tell me more about {} please.")
+SENTENCES = {
+    "en": ("I talked about {} yesterday.", "We really like {} here.", "Tell me more about {} please."),
+    "tr": ("Dün {} hakkında konuştuk.", "Burada {} çok seviliyor.", "Bana {} hakkında bilgi ver."),
+}
 HEADER = 44  # bytes before the sound in a WAV file
+
+
+def sentences():
+    """In the language that is on. Where we have none, the name is read on its own, three times."""
+    return SENTENCES.get(store.language(), ("{}",) * 3)
 
 
 def heard(sentence, text, name):
     """What was written where the name was: "" when it was right, None when the sentence is not clear enough to tell."""
     before, after = ([store.plain(w) for w in part.split() if store.plain(w)] for part in sentence.split("{}"))
     words = [store.plain(w) for w in text.split() if store.plain(w)]
+    if not before and not after:
+        right = "".join(words) == "".join(store.plain(w) for w in name.split())
+        return "" if right else " ".join(words) if 0 < len(words) <= 5 else None
     # A word or two around the name may be misheard as well, so look near the place where it should be.
     start = next((i + 1 for i in range(max(0, len(before) - 2), min(len(words), len(before) + 1)) if words[i] == before[-1]), None)
     if start is None:
@@ -88,7 +99,7 @@ class Recording:
             if self.proc.poll() is None:
                 self.proc.terminate()
             self.proc.wait(timeout=5)
-            r = subprocess.run([store.VOXTYPE, "-q", "transcribe", str(self.path)], capture_output=True, text=True, timeout=60)
+            r = subprocess.run([store.VOXTYPE, "-q", *store.engine_words(), "transcribe", str(self.path)], capture_output=True, text=True, timeout=60)
             if r.returncode:
                 raise RuntimeError((r.stderr.strip().splitlines() or ["The speech model did not answer"])[-1][:140])
             # The command says what it does first; the text follows after an empty line.

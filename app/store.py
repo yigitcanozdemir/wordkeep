@@ -5,6 +5,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import threading
@@ -133,6 +134,49 @@ def dictations():
     return sorted(out, key=lambda d: d.start, reverse=True)
 
 
+# ---- languages
+
+def pair():
+    """The languages at hand, one or two. The first is the engine's plain setup."""
+    codes = (prefs().get("languages") or {}).get("pair")
+    return codes if isinstance(codes, list) and codes and all(isinstance(c, str) for c in codes) else ["en"]
+
+
+def language():
+    """The one that is on."""
+    now = (prefs().get("languages") or {}).get("now")
+    return now if now in pair() else pair()[0]
+
+
+def profile(code):
+    return f"wordkeep-{code}"
+
+
+def talk(action):
+    """The words after the program that start a dictation in the language that is on."""
+    return ["record", action, *([] if language() == pair()[0] else ["--profile", profile(language())])]
+
+
+def engine_words():
+    """What `voxtype transcribe` needs to use the model of the language that is on: it knows no profiles."""
+    p = config().get("profiles", {}).get(profile(language()), {}) if language() != pair()[0] else {}
+    return [w for key in ("engine", "model", "language") if p.get(key) for w in (f"--{key}", p[key])]
+
+
+def set_languages(codes, now):
+    set_pref("languages", {"pair": codes, "now": now})
+    _point_shortcut()
+
+
+def swap():
+    """The other language, unless a dictation is running: its text would get the wrong clean-up."""
+    codes = pair()
+    if len(codes) < 2 or state() not in ("idle", "off", "stopped"):
+        return False
+    set_languages(codes, codes[1] if language() == codes[0] else codes[0])
+    return True
+
+
 # ---- names
 
 def _name_line(line):
@@ -143,12 +187,30 @@ def _name_line(line):
     return name, about.strip(), [h.rstrip("? ") for h in heard], {h.rstrip("? ") for h in heard if h.endswith("?")}
 
 
-def _name_lines():
+def _heard_file(language):
+    """Names are shared. How they are misheard belongs to one language."""
+    return TERMS if language == "en" else TERMS.with_name(f"terms.{language}.txt")
+
+
+def _heard_files():
+    return [TERMS, *sorted(TERMS.parent.glob("terms.*.txt"))]
+
+
+def _read_lines(file):
     try:
-        lines = TERMS.read_text(encoding="utf-8").splitlines()
+        lines = file.read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
     return [_name_line(line) for line in lines if line.strip() and not line.lstrip().startswith("#")]
+
+
+def _name_lines():
+    """The shared names with the ways they are misheard in the language that is on."""
+    lines, code = _read_lines(TERMS), language()
+    if code == "en":
+        return lines
+    here = {name.lower(): (heard, fit) for name, _about, heard, fit in _read_lines(_heard_file(code))}
+    return [(name, what, *here.get(name.lower(), ([], set()))) for name, what, _heard, _fit in lines]
 
 
 def names():
@@ -168,17 +230,25 @@ def save_name(name, heard, old=None, what=None, fit=None):
     had = about(old or name)
     what, fit = clean(had[0] if what is None else what), had[1] if fit is None else fit
     heard = list(dict.fromkeys(h for h in heard if h and h.lower() != name.lower()))
+    mine = _heard_file(language())
+    for file in dict.fromkeys([TERMS, mine, *_heard_files()]):
+        _save_line(file, old or name, name, what if file == TERMS else "", (heard, fit if what else set()) if file == mine else None)
+
+
+def _save_line(file, old, name, what, forms):
+    """One name in one file. Without `forms` the ways it is misheard there stay, and a file that lacks the name stays as it is."""
+    lines = file.read_text(encoding="utf-8").splitlines() if file.exists() else []
+    at = next((i for i, t in enumerate(lines) if not t.lstrip().startswith("#") and _name_line(t)[0].lower() == old.lower()), None)
+    if at is None and forms is None and file != TERMS:
+        return
+    heard, fit = forms or (_name_line(lines[at])[2:] if at is not None else ([], set()))
     left = f"{name}: {what}" if what else name
-    line = f"{left} = {', '.join(h + '?' if what and h in fit else h for h in heard)}" if heard else left
-    lines = TERMS.read_text(encoding="utf-8").splitlines() if TERMS.exists() else []
-    target = (old or name).lower()
-    for i, text in enumerate(lines):
-        if not text.lstrip().startswith("#") and _name_line(text)[0].lower() == target:
-            lines[i] = line
-            break
-    else:
+    line = f"{left} = {', '.join(h + '?' if h in fit else h for h in heard)}" if heard else left
+    if at is None:
         lines.append(line)
-    write(TERMS, "\n".join(lines) + "\n")
+    else:
+        lines[at] = line
+    write(file, "\n".join(lines) + "\n")
 
 
 def teach(name, heard, what=""):
@@ -193,16 +263,21 @@ def teach(name, heard, what=""):
 
 
 def remove_name(name):
-    lines = TERMS.read_text(encoding="utf-8").splitlines()
-    keep = [t for t in lines if t.lstrip().startswith("#") or _name_line(t)[0] != name]
-    write(TERMS, "\n".join(keep) + "\n")
+    for file in _heard_files():
+        lines = file.read_text(encoding="utf-8").splitlines() if file.exists() else []
+        keep = [t for t in lines if t.lstrip().startswith("#") or _name_line(t)[0] != name]
+        if keep != lines:
+            write(file, "\n".join(keep) + "\n")
 
 
 _english = None
 
 
 def everyday(text):
-    """True when every word is ordinary English, so teaching it changes normal sentences too."""
+    """True when every word is ordinary English, so teaching it changes normal sentences too.
+    There is no such list for other languages, so there anything may be."""
+    if language() != "en":
+        return bool(plain(text))
     global _english
     if _english is None:
         try:
@@ -295,11 +370,14 @@ def set_microphone(name):
     run(["systemctl", "--user", "daemon-reload"], lambda ok, out: restart())
 
 
-def shortcut_path():
-    """The desktop shortcut that starts a dictation; a free place for it when there is none yet."""
+TALK, SWAP = "voxtype record toggle", "swap.py"
+
+
+def shortcut_path(what=TALK):
+    """The desktop shortcut that starts a dictation, or the one that swaps; a free place for it when there is none yet."""
     paths = Gio.Settings.new(KEYS).get_strv("custom-keybindings")
     for path in paths:
-        if "voxtype record toggle" in Gio.Settings.new_with_path(KEYS + ".custom-keybinding", path).get_string("command"):
+        if what in Gio.Settings.new_with_path(KEYS + ".custom-keybinding", path).get_string("command"):
             return path
     n = 0
     while f"{KEY_DIR}custom{n}/" in paths:
@@ -307,14 +385,26 @@ def shortcut_path():
     return f"{KEY_DIR}custom{n}/"
 
 
-def shortcut_settings():
-    return Gio.Settings.new_with_path(KEYS + ".custom-keybinding", shortcut_path())
+def shortcut_settings(what=TALK):
+    return Gio.Settings.new_with_path(KEYS + ".custom-keybinding", shortcut_path(what))
 
 
-def set_shortcut(accel):
-    path, s = shortcut_path(), shortcut_settings()
-    s.set_string("name", "Wordkeep")
-    s.set_string("command", f"{VOXTYPE} record toggle")
+def _command(what):
+    return f"/usr/bin/python3 {shlex.quote(str(Path(__file__).with_name(SWAP)))}" if what == SWAP else f"{VOXTYPE} {' '.join(talk('toggle'))}"
+
+
+def _point_shortcut():
+    """The talking shortcut starts the language that is on."""
+    s = shortcut_settings()
+    if s.get_string("binding") and s.get_string("command") != _command(TALK):
+        s.set_string("command", _command(TALK))
+        Gio.Settings.sync()
+
+
+def set_shortcut(accel, what=TALK):
+    path, s = shortcut_path(what), shortcut_settings(what)
+    s.set_string("name", "Wordkeep, other language" if what == SWAP else "Wordkeep")
+    s.set_string("command", _command(what))
     s.set_string("binding", accel)
     keys = Gio.Settings.new(KEYS)
     paths = keys.get_strv("custom-keybindings")
@@ -322,7 +412,7 @@ def set_shortcut(accel):
         keys.set_strv("custom-keybindings", paths + [path])
 
 
-def shortcut_taken(accel):
+def shortcut_taken(accel, what=TALK):
     """The name of what already uses these keys, or None."""
     source = Gio.SettingsSchemaSource.get_default()
     for sid in ("org.gnome.desktop.wm.keybindings", "org.gnome.shell.keybindings", "org.gnome.mutter.keybindings", KEYS,
@@ -336,7 +426,7 @@ def shortcut_taken(accel):
             if v.get_type_string() == "as" and key != "custom-keybindings" and \
                     accel.lower() in (x.lower().replace("<primary>", "<control>") for x in v.unpack()):
                 return key.replace("-", " ")
-    ours = shortcut_path()
+    ours = shortcut_path(what)
     for path in Gio.Settings.new(KEYS).get_strv("custom-keybindings"):
         if path != ours:
             s = Gio.Settings.new_with_path(KEYS + ".custom-keybinding", path)

@@ -12,9 +12,17 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const DIR = `${GLib.get_user_runtime_dir()}/voxtype`;
-const VOXTYPE = `${GLib.get_home_dir()}/.local/bin/voxtype`;
-const BRIDGE = GLib.find_program_in_path('voxtype-audio-bridge') ??
-    `${GLib.get_home_dir()}/.local/bin/voxtype-audio-bridge`;
+const PREFS = `${GLib.get_home_dir()}/.config/voxtype/app.json`;
+// The packaged engine, unless the person has set up a Voxtype of their own. The same rule as packaged() in app/store.py.
+const PACKAGE = '/usr/lib/wordkeep/engine';
+const exists = path => GLib.file_test(path, GLib.FileTest.EXISTS);
+const OURS = exists(`${PACKAGE}/voxtype`) &&
+    ![`${GLib.get_home_dir()}/.config/systemd/user`, '/etc/systemd/user', '/usr/lib/systemd/user']
+        .some(units => exists(`${units}/voxtype.service`));
+const program = name => OURS ? `${PACKAGE}/${name}`
+    : GLib.find_program_in_path(name) ?? `${GLib.get_home_dir()}/.local/bin/${name}`;
+const VOXTYPE = program('voxtype');
+const BRIDGE = program('voxtype-audio-bridge');
 const BARS = 18;
 const BAR_MAX = 26;
 const FROM_BOTTOM = 72;
@@ -42,6 +50,13 @@ export default class DictationPill extends Extension {
                 return GLib.SOURCE_CONTINUE;
             });
         }
+        this._language = this._spoken().now;
+        try {
+            this._prefs = Gio.File.new_for_path(PREFS).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
+            this._prefs.connect('changed', () => this._swapped());
+        } catch {
+            // No file watcher left: the language still shows while talking.
+        }
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._place());
         this._read();
     }
@@ -49,6 +64,8 @@ export default class DictationPill extends Extension {
     disable() {
         this._monitor?.cancel();
         this._monitor = null;
+        this._prefs?.cancel();
+        this._prefs = null;
         if (this._poll)
             GLib.source_remove(this._poll);
         this._poll = 0;
@@ -75,7 +92,9 @@ export default class DictationPill extends Extension {
             return bar;
         });
         this._text = new St.Label({y_align: Clutter.ActorAlign.CENTER});
+        this._code = new St.Label({style_class: 'dictation-language', y_align: Clutter.ActorAlign.CENTER, visible: false});
         this._block.add_child(this._text);
+        this._block.add_child(this._code);
         this._block.add_child(this._wave);
         for (const child of [this._cancel, this._block, this._stop])
             this._pill.add_child(child);
@@ -121,6 +140,50 @@ export default class DictationPill extends Extension {
         }
     }
 
+    // {now, two}: the language that is on, and whether there is another to swap to.
+    _spoken() {
+        try {
+            const [, bytes] = GLib.file_get_contents(PREFS);
+            const {pair, now} = JSON.parse(new TextDecoder().decode(bytes)).languages;
+            return {now: String(now), two: pair.length > 1};
+        } catch {
+            return {now: 'en', two: false};
+        }
+    }
+
+    _swapped() {
+        const {now, two} = this._spoken();
+        if (now === this._language)
+            return;
+        this._language = now;
+        if (!two || !['idle', 'stopped'].includes(this._state))
+            return;
+        let name = now.toUpperCase();
+        try {
+            name = new Intl.DisplayNames(['en'], {type: 'language'}).of(now);
+        } catch {
+            // The code will do.
+        }
+        this._clearTimers();
+        this._note(name, 1200);
+    }
+
+    // A few words in the bar for a moment, without buttons.
+    _note(message, time) {
+        this._wave.hide();
+        this._stop.hide();
+        this._cancel.hide();
+        this._code.hide();
+        this._colour('note');
+        this._text.text = message;
+        this._appear();
+        this._hideTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, time, () => {
+            this._hideTimer = 0;
+            this._pill.hide();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     _read() {
         const state = this._load('state') || 'idle';
         if (state === this._state)
@@ -151,6 +214,9 @@ export default class DictationPill extends Extension {
         this._wave.visible = listening;
         this._stop.visible = listening;
         this._cancel.visible = true;
+        const {now, two} = this._spoken();
+        this._code.text = now.toUpperCase();
+        this._code.visible = listening && two;
         this._colour(listening ? 'live' : 'write');
         this._appear();
     }
@@ -185,16 +251,7 @@ export default class DictationPill extends Extension {
                 this._pill.hide();
                 return GLib.SOURCE_REMOVE;
             }
-            this._wave.hide();
-            this._stop.hide();
-            this._cancel.hide();
-            this._colour('note');
-            this._text.text = message;
-            this._hideTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2500, () => {
-                this._hideTimer = 0;
-                this._pill.hide();
-                return GLib.SOURCE_REMOVE;
-            });
+            this._note(message, 2500);
             return GLib.SOURCE_REMOVE;
         });
     }

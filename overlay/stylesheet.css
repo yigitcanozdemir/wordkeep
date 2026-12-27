@@ -11,3 +11,4 @@
 .dictation-button.stop { background-color: #ffffff; color: #0E1012; }
 .dictation-button.stop:hover { background-color: #E4E7EA; color: #0E1012; }
 .dictation-stop-mark { background-color: #0E1012; border-radius: 3px; width: 14px; height: 14px; }
+.dictation-language { font-size: 14px; font-weight: 700; }
