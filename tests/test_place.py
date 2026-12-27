@@ -66,6 +66,52 @@ class Move(unittest.TestCase):
         self.assertEqual((there / "a.gguf").read_text(), "something else")
         self.assertEqual(self.seen(), ["a.gguf", "deep/b.bin"])
 
+    def test_the_same_size_is_not_the_same_file(self):
+        there = self.disk / "Wordkeep models/speech"
+        there.mkdir(parents=True)
+        (there / "a.gguf").write_text("bbb")
+        self.assertFalse(self.move(self.disk)[0])
+        self.assertEqual((self.links["speech"] / "a.gguf").read_text(), "aaa")
+
+    def test_a_link_that_leads_back_deletes_nothing(self):
+        self.move(self.disk)
+        other = self.base / "other"
+        other.mkdir()
+        (other / "Wordkeep models").symlink_to(self.disk / "Wordkeep models")
+        self.assertFalse(self.move(other)[0])
+        self.assertEqual(self.seen(), ["a.gguf", "deep/b.bin"])
+
+    def test_a_usual_folder_below_a_link(self):
+        os.rename(self.base / "usual", self.base / "real")
+        (self.base / "usual").symlink_to(self.base / "real")
+        self.assertTrue(self.move(self.disk)[0])
+        self.assertEqual(self.seen(), ["a.gguf", "deep/b.bin"])
+        self.assertFalse((self.base / "real/speech.before").exists())
+
+    def test_a_copy_that_breaks_off_leaves_nothing_behind(self):
+        with mock.patch.object(place.os, "link", side_effect=OSError), mock.patch.object(place.os, "fsync", side_effect=OSError("full")):
+            self.assertEqual(self.move(self.disk), (False, "full"))
+        self.assertEqual(list(self.disk.iterdir()), [])
+        self.assertEqual(self.seen(), ["a.gguf", "deep/b.bin"])
+
+    def test_when_the_link_cannot_be_made_the_folder_is_back(self):
+        real = os.replace
+
+        def replace(a, b):
+            if str(a).endswith(".new"):
+                raise OSError("no")
+            real(a, b)
+        with mock.patch.object(place.os, "replace", replace):
+            self.assertFalse(self.move(self.disk)[0])
+        self.assertFalse(self.links["speech"].is_symlink())
+        self.assertEqual(self.seen(), ["a.gguf", "deep/b.bin"])
+
+    def test_nothing_is_deleted_or_downloaded_meanwhile(self):
+        seen = []
+        with mock.patch.object(place, "_works", side_effect=lambda: seen.append(place.models.moving) or True):
+            place.move(self.disk, lambda _part: None)
+        self.assertEqual((seen, place.models.moving), ([True], False))
+
     def test_a_disk_that_is_not_connected(self):
         self.move(self.disk)
         os.rename(self.disk, self.base / "away")

@@ -167,7 +167,7 @@ class Download:
 
 
 def remove(m):
-    if models.tidy().get("model") == m.name:
+    if models.moving or models.tidy().get("model") == m.name:
         return False
     for f in (m.file, m.part):
         f.unlink(missing_ok=True)

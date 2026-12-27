@@ -20,7 +20,7 @@ class ModelsPage(Gtk.Box):
 
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
-        self.win, self.pc, self.busy, self.ollama, self.memory, self.all, self.moving = win, None, None, [], None, False, None
+        self.win, self.pc, self.busy, self.ollama, self.memory, self.all, self.moving, self.place = win, None, None, [], None, False, None, None
         self.tabs = Tabs([(key, tr(text), icon) for key, text, icon in self.TABS], lambda _key: self.draw())
         self.body = box(vertical=True)
         self.append(label(tr("Models"), "h1"))
@@ -36,6 +36,7 @@ class ModelsPage(Gtk.Box):
             self.pc = self.pc or models.computer()
             self.memory = models.memory(self.pc)
             self.ollama = models.ollama_models()
+            self.place = place.now()  # a sleeping disk takes a while to answer
             return True, ""
         models.background(look, lambda *_: self.draw())
 
@@ -103,7 +104,9 @@ class ModelsPage(Gtk.Box):
 
     def folder(self):
         """Where the models are kept, and the way to another disk."""
-        at, free = place.now()
+        if not self.place:
+            return
+        at, free = self.place
         text = tr("Moving, {part}%", part=int(self.moving * 100)) if self.moving is not None else place.short(at)
         self.where = label(text, "sub", "small", ellipsize=Pango.EllipsizeMode.MIDDLE, tooltip_text=str(at))
         note = tr("The disk with your models is not connected") if free is None else tr("{size} free", size=models.size(free))
@@ -118,13 +121,17 @@ class ModelsPage(Gtk.Box):
         def picked(dialog, result):
             try:
                 target = dialog.select_folder_finish(result).get_path()
-            except GLib.Error:
-                return  # closed without a choice
+            except GLib.Error as e:
+                if not (e.matches(Gtk.dialog_error_quark(), Gtk.DialogError.DISMISSED) or e.matches(Gtk.dialog_error_quark(), Gtk.DialogError.CANCELLED)):
+                    self.win.say(tr("Could not open the folder window"))
+                return
             if not target or not os.access(target, os.W_OK):
                 self.win.say(tr("Wordkeep cannot write there"))
                 return
             self.moving = 0.0
             self.wait("folder")
+            app = self.win.get_application()
+            app.hold()  # closing the window does not end it halfway
 
             def tell(part):
                 if part - self.moving > .01:
@@ -132,8 +139,9 @@ class ModelsPage(Gtk.Box):
                     GLib.idle_add(lambda: self.where.set_text(tr("Moving, {part}%", part=int(part * 100))) and False)
 
             def done(ok, message):
+                app.release()
                 self.busy = self.moving = None
-                self.draw()
+                self.fill()
                 self.win.show_model()
                 self.win.say(tr("Your models have moved") if ok else message)
             models.background(lambda: place.move(target, tell), done)
@@ -221,7 +229,15 @@ class ModelsPage(Gtk.Box):
             self.win.say(tr("{model} is in use", model=title) if ok else message)
         return done
 
+    def staying(self):
+        """False, with a word about it, while the models are being moved."""
+        if models.moving:
+            self.win.say(tr("Wait until the models have moved"))
+        return not models.moving
+
     def download(self, m):
+        if not self.staying():
+            return
         def done(ok, message):
             self.draw()
             if ok or message:
@@ -232,7 +248,8 @@ class ModelsPage(Gtk.Box):
     def ask_delete(self, parent, m, remove=models.remove, frees=0):
         def yes():
             p.popdown()
-            remove(m)
+            if self.staying():
+                remove(m)
             self.draw()
         p = self.win.pop(parent, box(label(tr("Delete {model}? You can download it again.", model=m.title), wrap=True, max_width_chars=28),
                                      button(tr("Delete, frees {size}", size=models.size(frees or m.size)), yes, "btn", "bad"), vertical=True, gap=14, classes=("form",)))
@@ -325,7 +342,7 @@ class ModelsPage(Gtk.Box):
                 if ok or message:
                     self.win.say(tr("{model} is ready", model=m.title) if ok else message)
             some, bin = self.half(m, tidy.remove)
-            return self.cell(logo, m.title, some or facts, self.sign("download"), lambda _b: (tidy.Download(m, got), self.draw()), tr("{about}. Download", about=tr(m.about)), bin)
+            return self.cell(logo, m.title, some or facts, self.sign("download"), lambda _b: self.staying() and (tidy.Download(m, got), self.draw()), tr("{about}. Download", about=tr(m.about)), bin)
         if mine:
             return self.cell(logo, m.title, facts, self.chosen(), None, tr("{about}. In use", about=tr(m.about)))
         bin = button("", lambda: self.ask_delete(bin, m, tidy.remove), icon="bin", tip=tr("Delete {model}", model=m.title))

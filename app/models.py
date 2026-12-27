@@ -32,6 +32,9 @@ KEYS = store.CONFIG.parent / "keys"
 OLLAMA = "http://127.0.0.1:11434"
 
 
+moving = False  # the models are on their way to another disk
+
+
 class Local:
     def __init__(self, engine, name, title, about, size, logo, speaks):
         self.engine, self.name, self.title, self.about, self.size = engine, name, title, about, size
@@ -448,7 +451,7 @@ class Download:
 
 
 def remove(m):
-    if current()[1] is m:
+    if moving or current()[1] is m:
         return False
     for f in (m.file, m.part):
         f.unlink(missing_ok=True)

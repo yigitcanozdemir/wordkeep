@@ -341,5 +341,8 @@
   "They are there already": "Zaten oradalar",
   "Pick a folder outside the one they are in now": "Şu anki klasörün dışında bir yer seç",
   "There are other models in that folder already": "O klasörde zaten başka modeller var",
-  "The models did not start from there, so nothing was changed": "Modeller oradan çalışmadı, bu yüzden hiçbir şey değişmedi"
+  "The models did not start from there, so nothing was changed": "Modeller oradan çalışmadı, bu yüzden hiçbir şey değişmedi",
+  "The models did not start again. Log out and in again": "Modeller yeniden çalışmadı. Oturumu kapatıp aç",
+  "Could not open the folder window": "Klasör penceresi açılamadı",
+  "Wait until the models have moved": "Modellerin taşınmasını bekle"
 }

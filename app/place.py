@@ -1,4 +1,5 @@
 """Where the models are kept. They are large, so they can live on another disk: the usual folders then point there."""
+import filecmp
 import os
 import shutil
 from pathlib import Path
@@ -41,26 +42,31 @@ def _copy(old, new, tell):
     half = new.with_name(new.name + ".moving")
     half.unlink(missing_ok=True)
     try:
-        os.link(old, half)
-        tell(old.stat().st_size)
+        try:
+            os.link(old, half)
+            tell(old.stat().st_size)
+        except OSError:
+            with open(old, "rb") as a, open(half, "wb") as b:
+                while block := a.read(1 << 22):
+                    b.write(block)
+                    tell(len(block))
+                b.flush()
+                os.fsync(b.fileno())
+        if half.stat().st_size != old.stat().st_size:
+            raise OSError(tr("The copy is not complete"))
+        os.replace(half, new)
     except OSError:
-        with open(old, "rb") as a, open(half, "wb") as b:
-            while block := a.read(1 << 22):
-                b.write(block)
-                tell(len(block))
-            b.flush()
-            os.fsync(b.fileno())
-    if half.stat().st_size != old.stat().st_size:
-        raise OSError(tr("The copy is not complete"))
-    os.replace(half, new)
+        half.unlink(missing_ok=True)
+        raise
 
 
 def _point(link, to):
-    """Makes the usual folder point to the new one. Returns how to undo it."""
+    """Makes the usual folder point to the new one. Returns how to undo it, and the real folder it put aside, if there was one."""
     link.parent.mkdir(parents=True, exist_ok=True)
     fresh = link.with_name(link.name + ".new")
     fresh.unlink(missing_ok=True)
     os.symlink(to, fresh)
+    aside = None
     if link.is_symlink():
         before = os.readlink(link)
 
@@ -78,8 +84,14 @@ def _point(link, to):
     else:
         def undo():
             link.unlink(missing_ok=True)
-    os.replace(fresh, link)
-    return undo
+    try:
+        os.replace(fresh, link)
+    except OSError:
+        fresh.unlink(missing_ok=True)
+        if aside:
+            os.rename(aside, link)
+        raise
+    return undo, aside
 
 
 def _clear(folder, files):
@@ -103,6 +115,14 @@ def _works():
 
 def move(target, tell):
     """Copies everything, points there, tries it, and only then deletes the old files. Not for the interface thread."""
+    models.moving = True  # nothing else may add or delete a model meanwhile
+    try:
+        return _move(target, tell)
+    finally:
+        models.moving = False
+
+
+def _move(target, tell):
     if store.state() not in ("idle", "off", "stopped"):
         return False, tr("Finish your dictation first")
     if models.Download.active:
@@ -112,7 +132,9 @@ def move(target, tell):
     old = {part: Path(os.path.realpath(link)) for part, link in LINKS.items()}
     if any(link.is_symlink() and not old[part].exists() for part, link in LINKS.items()):
         return False, tr("The disk with your models is not connected")
-    todo = {part: folder for part, folder in old.items() if folder != root / part}
+    if any(p.is_symlink() for p in (root, *(root / part for part in LINKS))):
+        return False, tr("Pick a folder outside the one they are in now")  # it could lead back to the same files
+    todo = {part: folder for part, folder in old.items() if not ((root / part).exists() and folder.exists() and os.path.samefile(folder, root / part))}
     if not todo:
         return False, tr("They are there already")
     if any(root == folder or folder in root.parents for folder in todo.values()):
@@ -122,7 +144,7 @@ def move(target, tell):
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     if any(folder.exists() and folder.stat().st_dev != root.stat().st_dev for folder in todo.values()) and shutil.disk_usage(root).free < whole + 5 * 10**8:
         return False, tr("There is not enough free space on the disk")
-    done, made, undo = 0, [], []
+    done, made, undo, aside = 0, [], [], {}
 
     def more(n):
         nonlocal done
@@ -135,10 +157,11 @@ def move(target, tell):
                 if not (root / part / f).exists():
                     made.append((part, f))
                     _copy(folder / f, root / part / f, more)
-                elif (root / part / f).stat().st_size != (folder / f).stat().st_size:
+                elif not filecmp.cmp(folder / f, root / part / f, shallow=False):
                     raise OSError(tr("There are other models in that folder already"))
         for part in todo:
-            undo.append(_point(LINKS[part], root / part))
+            back, aside[part] = _point(LINKS[part], root / part)
+            undo.append(back)
         if not _works():
             raise OSError(tr("The models did not start from there, so nothing was changed"))
     except OSError as e:
@@ -146,14 +169,13 @@ def move(target, tell):
             back()
         for part in todo:
             _clear(root / part, [f for p, f in made if p == part])
-        if undo:
-            _works()
         if not any(root.iterdir()):
             root.rmdir()
+        if undo and not _works():
+            return False, tr("The models did not start again. Log out and in again")
         return False, e.strerror or str(e)
     for part, folder in todo.items():
-        aside = LINKS[part].with_name(LINKS[part].name + ".before")
-        left = aside if folder == LINKS[part] else folder  # the usual folder itself is a link to the new place by now
+        left = aside[part] or folder  # without one put aside, the usual folder was a link already or did not exist
         if left.is_dir() and not left.is_symlink():
             _clear(left, files[part])
     return True, ""
