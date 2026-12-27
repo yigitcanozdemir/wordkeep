@@ -20,7 +20,7 @@ first_settings() { as "python3 -" < /tmp/first.py; }
 reads() { as "/usr/lib/wordkeep/engine/voxtype config get output.mode" | grep paste; }
 cleanup() { [ "$(echo "So um I asked them to fix the the tests" | as /usr/lib/wordkeep/cleanup/cleanup.py)" = "So I asked them to fix the tests" ]; }
 service() { ! systemd-analyze --user verify /usr/lib/systemd/user/wordkeep-engine.service 2>&1 | grep -i wordkeep; }
-removed() { apt-get remove -y -qq wordkeep && [ ! -e /usr/lib/wordkeep ] && [ -e /home/person/.config/voxtype/config.toml ]; }
+removed() { apt-get remove -y -qq wordkeep && [ ! -e /usr/lib/wordkeep ] && [ -e ~person/.config/voxtype/config.toml ]; }
 cat > /tmp/first.py <<'PYTHON'
 import sys
 sys.path.insert(0, "/usr/lib/wordkeep/app")
