@@ -75,18 +75,20 @@ class Languages(Gtk.Box):
         new = {code: m for code, m in self.chosen.items() if m and not m.installed}
         if new and self.save.get_visible():
             self.status.set_text(tr("Downloads {models}", models=", ".join(f"{m.title} ({models.size(m.size)})" for m in dict.fromkeys(new.values()))))
-            here = {code: languages.ready(code) for code in new}
-            if all(here.values()):
-                ends.append(button(tr("Use {models} instead", models=", ".join(m.title for m in dict.fromkeys(here.values()))), lambda: self.without(here), "btn", tip=tr("It is on this computer already")))
+            others = {code: other for code, m in new.items() if (other := languages.instead(code, m))}
+            if others:
+                names = ", ".join(m.title if m.installed else f"{m.title} ({models.size(m.size)})" for m in dict.fromkeys(others.values()))
+                two = len(set(others.values())) > 1  # their names do not fit a button in a small window
+                ends.append(button(tr("Use other models instead") if two else tr("Use {models} instead", models=names), lambda: self.lighter(others), "btn", tip=names if two else None))
 
     def language(self, i, code):
         self.codes[i] = code
         self.chosen = languages.picks(self.codes, self.before, self.chosen, self.pc)
         self.draw()
 
-    def without(self, here):
-        """No download: with what is on the computer already."""
-        self.chosen |= here
+    def lighter(self, others):
+        """With what is on the computer already, or a smaller download."""
+        self.chosen |= others
         self.apply()
 
     def swap(self):

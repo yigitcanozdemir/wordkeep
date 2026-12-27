@@ -73,11 +73,15 @@ class Models(Base):
         self.assertEqual(languages.picks(["en", "tr"], (["en", "tr"], {"en": COHERE, "tr": None}), {}, BIG)["tr"], None)  # untouched, whatever it is
         self.assertEqual(languages.picks(["en", None], (["en", None], {"en": mine}), {}, None), {"en": mine})
 
-    def test_what_is_here_can_be_used_without_a_download(self):
+    def test_no_big_download_is_forced(self):
+        turbo = languages.best("tr", BIG)
         with mock.patch.object(type(QWEN), "installed", property(lambda m: m in (QWEN, COHERE))):
-            self.assertIs(languages.ready("tr"), QWEN)
+            self.assertIs(languages.instead("tr", turbo), QWEN)
         with mock.patch.object(type(QWEN), "installed", property(lambda m: False)):
-            self.assertIsNone(languages.ready("tr"))
+            small = languages.instead("tr", turbo)
+            self.assertLess(small.size, turbo.size)
+            self.assertIn("tr", small.speaks)
+            self.assertIsNone(languages.instead("tr", small))
 
     def test_a_model_for_the_language_that_is_not_on(self):
         """Whichever is on, the other one keeps its model, and nothing swaps."""

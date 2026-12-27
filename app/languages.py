@@ -50,9 +50,11 @@ def picks(codes, before, now, pc):
     return {code: saved.get(code) or (None if code == codes[0] == old[0] else now.get(code) or (pc and best(code, pc))) for code in codes if code}
 
 
-def ready(code):
-    """The best model for a language among those that are here already, or None."""
-    return max((m for m in speakers(code) if m.installed), key=lambda m: m.size, default=None)
+def instead(code, m):
+    """What to offer beside a download of m: the biggest model that is here already, else the smallest there is. None when that is m itself."""
+    fits = speakers(code)
+    other = max((x for x in fits if x.installed), key=lambda x: x.size, default=None) or min(fits, key=lambda x: x.size)
+    return None if other is m else other
 
 
 def model(code, c=None):
