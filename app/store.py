@@ -17,15 +17,28 @@ from gi.repository import Gio, GLib
 VERSION = "0.1.0"
 HOMEPAGE = "https://github.com/yigitcanozdemir/wordkeep"
 HOME = Path.home()
-VOXTYPE = shutil.which("voxtype") or str(HOME / ".local/bin/voxtype")
+PACKAGE = Path("/usr/lib/wordkeep")
+UNITS = [HOME / ".config/systemd/user", Path("/etc/systemd/user"), Path("/usr/lib/systemd/user")]
+
+
+def packaged(package, units):
+    """True when the engine from our own package is the one to use. A Voxtype the person set up before stays in charge,
+    because two of them would fight over the same settings and microphone."""
+    return (package / "engine/voxtype").exists() and not any((u / "voxtype.service").exists() for u in units)
+
+
+OURS = packaged(PACKAGE, UNITS)
+SERVICE = "wordkeep-engine" if OURS else "voxtype"
+VOXTYPE = str(PACKAGE / "engine/voxtype") if OURS else shutil.which("voxtype") or str(HOME / ".local/bin/voxtype")
 HISTORY = HOME / ".local/share/voxtype/history"
 CONFIG = HOME / ".config/voxtype/config.toml"
 TERMS = HOME / ".config/voxtype/terms.txt"
-CLEANUP = "~/.config/voxtype/cleanup.py"
-UNIT = HOME / ".config/systemd/user/voxtype.service"
+CLEANUP = str(PACKAGE / "cleanup/cleanup.py") if OURS else "~/.config/voxtype/cleanup.py"
+# The microphone is set here: in the person's own service, or beside the packaged one, which updates replace.
+UNIT = HOME / ".config/systemd/user/wordkeep-engine.service.d/microphone.conf" if OURS else HOME / ".config/systemd/user/voxtype.service"
 PREFS = HOME / ".config/voxtype/app.json"
 RUN = Path(GLib.get_user_runtime_dir()) / "voxtype"
-BRIDGE = shutil.which("voxtype-audio-bridge") or str(HOME / ".local/bin/voxtype-audio-bridge")
+BRIDGE = str(PACKAGE / "engine/voxtype-audio-bridge") if OURS else shutil.which("voxtype-audio-bridge") or str(HOME / ".local/bin/voxtype-audio-bridge")
 OVERLAY = "wordkeep@wordkeep.local"
 KEYS = "org.gnome.settings-daemon.plugins.media-keys"
 KEY_DIR = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
@@ -212,7 +225,7 @@ def restart(done=None):
         if state() not in ("idle", "off", "stopped"):
             return True
         _restart = 0
-        run(["systemctl", "--user", "restart", "voxtype"], done)
+        run(["systemctl", "--user", "restart", SERVICE], done)
         return False
     _restart = GLib.timeout_add(700, tick)
 
@@ -249,6 +262,9 @@ def microphone():
 def set_microphone(name):
     if not re.fullmatch(r"[\w.\-:]+", name):
         return
+    if OURS and not UNIT.exists():
+        UNIT.parent.mkdir(parents=True, exist_ok=True)
+        UNIT.write_text("[Service]\n")
     if not UNIT.exists():
         return
     text, line = UNIT.read_text(), f"Environment=PIPEWIRE_NODE={name} PULSE_SOURCE={name}"

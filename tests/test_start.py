@@ -1,0 +1,54 @@
+"""The first start: it sets up a new computer and never touches what is already there."""
+import os
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+_home = tempfile.TemporaryDirectory()
+os.environ["HOME"] = _home.name
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import start  # noqa: E402
+import store  # noqa: E402
+
+
+class FirstStart(unittest.TestCase):
+    def setUp(self):
+        for f in (store.CONFIG, store.TERMS, store.PREFS):
+            f.unlink(missing_ok=True)
+
+    def test_new_settings_are_valid_and_complete(self):
+        start.write_settings("cohere", "a-model.gguf")
+        c = store.config()
+        self.assertEqual((c["engine"], c["cohere"]["model"]), ("cohere", "a-model.gguf"))
+        self.assertEqual(c["output"]["post_process"]["command"], store.CLEANUP)
+        self.assertEqual(store.names(), {})
+        self.assertEqual(store.prefs()["cleanup"], {"kind": "rules"})
+
+    def test_nothing_that_exists_is_overwritten(self):
+        store.CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        store.CONFIG.write_text('engine = "whisper"')
+        store.TERMS.write_text("Maya = my a\n")
+        store.PREFS.write_text('{"cleanup": {"kind": "ollama", "model": "x"}, "look": "black"}')
+        start.write_settings("cohere", "a-model.gguf")
+        self.assertEqual(tomllib.loads(store.CONFIG.read_text()), {"engine": "whisper"})
+        self.assertEqual(store.names(), {"Maya": ["my a"]})
+        self.assertEqual(store.prefs(), {"cleanup": {"kind": "ollama", "model": "x"}, "look": "black"})
+
+
+class WhichEngine(unittest.TestCase):
+    def test_a_voxtype_that_was_there_first_stays_in_charge(self):
+        with tempfile.TemporaryDirectory() as d:
+            package, units = Path(d) / "wordkeep", Path(d) / "units"
+            units.mkdir()
+            self.assertFalse(store.packaged(package, [units]))
+            (package / "engine").mkdir(parents=True)
+            (package / "engine/voxtype").touch()
+            self.assertTrue(store.packaged(package, [units]))
+            (units / "voxtype.service").touch()
+            self.assertFalse(store.packaged(package, [units]))
+
+
+if __name__ == "__main__":
+    unittest.main()

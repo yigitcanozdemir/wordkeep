@@ -1,0 +1,85 @@
+"""The first start on a new computer: settings, names file, shortcut, bar and service. It only adds what is missing."""
+import store
+
+KEYS = "<Control>space"  # one hand, easy to remember. Super+Space already changes the keyboard language in GNOME
+
+CONFIG = """# Made by Wordkeep. The app changes this file, and so can you.
+engine = "{engine}"
+state_file = "auto"
+
+[hotkey]
+enabled = false  # the desktop's own shortcut starts a dictation
+
+[audio]
+device = "default"
+sample_rate = 16000
+max_duration_secs = 900
+
+[audio.feedback]
+enabled = false
+
+[{engine}]
+model = "{model}"
+language = "en"
+
+[output]
+mode = "paste"
+driver_order = ["ydotool", "clipboard"]
+modifier_release_timeout_ms = 5000  # Ctrl may still be down from the shortcut
+fallback_to_clipboard = true
+keep_undelivered_text = true
+restore_clipboard = true
+
+[output.notification]
+on_transcription = false
+on_no_speech = false
+
+[output.post_process]
+command = "{cleanup}"
+timeout_ms = 30000
+
+[text]
+language = "en"
+filter_filler_words = true
+format_numbers = false
+
+[osd]
+enabled = false  # Wordkeep has its own bar
+
+[tray]
+enabled = false
+
+[history]
+enabled = true
+retention_days = 30
+"""
+
+
+def needed():
+    return store.OURS and not store.CONFIG.exists()
+
+
+def write_settings(engine, model):
+    """The settings and an empty list of names. Tidying starts with simple rules, which need no other program."""
+    store.CONFIG.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not store.TERMS.exists():
+        store.TERMS.write_text("# One name a line. After = come the ways it is misheard, with commas between.\n", encoding="utf-8")
+    if "cleanup" not in store.prefs():
+        store.set_pref("cleanup", {"kind": "rules"})
+    if not store.CONFIG.exists():
+        store.write(store.CONFIG, CONFIG.format(engine=engine, model=model, cleanup=store.CLEANUP))
+
+
+def take_shortcut(accel=KEYS):
+    """Sets the keys unless there are some already. Returns the name of what uses them when they are taken."""
+    if store.shortcut_settings().get_string("binding"):
+        return None
+    used = store.shortcut_taken(accel)
+    if not used:
+        store.set_shortcut(accel)
+    return used
+
+
+def switch_on(done):
+    """Starts the engine now and at every login."""
+    store.run(["systemctl", "--user", "enable", "--now", store.SERVICE], done)

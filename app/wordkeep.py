@@ -110,7 +110,7 @@ class Tile(Gtk.Box):
     def show_off(self):
         self.top.set_text("Not running")
         self.words.set_text("Dictation is switched off.")
-        self.buttons.append(button("Start it", lambda: store.run(["systemctl", "--user", "start", "voxtype"]), "btn", "solid"))
+        self.buttons.append(button("Start it", lambda: store.run(["systemctl", "--user", "start", store.SERVICE]), "btn", "solid"))
 
     def listen(self):
         self.voice.clear()
@@ -751,8 +751,8 @@ class Window(Adw.ApplicationWindow):
 
         def ready(ok, out):
             auto.set_active(out == "enabled")
-            auto.connect("notify::active", lambda s, _p: store.run(["systemctl", "--user", "enable" if s.get_active() else "disable", "voxtype"], told))
-        store.run(["systemctl", "--user", "is-enabled", "voxtype"], ready)
+            auto.connect("notify::active", lambda s, _p: store.run(["systemctl", "--user", "enable" if s.get_active() else "disable", store.SERVICE], told))
+        store.run(["systemctl", "--user", "is-enabled", store.SERVICE], ready)
         check = button("Check", lambda: look(), "btn")
 
         def look():

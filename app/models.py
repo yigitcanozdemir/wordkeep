@@ -242,12 +242,12 @@ def _restart():
         if store.state() in ("idle", "off", "stopped"):
             break
         time.sleep(1)
-    if not _run(["systemctl", "--user", "restart", "voxtype"])[0]:
+    if not _run(["systemctl", "--user", "restart", store.SERVICE])[0]:
         return False
     ready = 0
     for _ in range(80):
         time.sleep(.25)
-        up = _run(["systemctl", "--user", "is-active", "voxtype"])[1].strip() == "active"
+        up = _run(["systemctl", "--user", "is-active", store.SERVICE])[1].strip() == "active"
         ready = ready + 1 if up and store.state() == "idle" else 0
         if ready >= 4:  # still there a second later: it did not fall over while loading
             return True
