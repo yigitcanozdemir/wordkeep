@@ -155,6 +155,123 @@ class Tidying(Base):
         self.assertEqual(languages.online(c), (True, True))
 
 
+class Online(Base):
+    """An online service for one language never touches the other."""
+    BY = {o.id: o for o in models.ONLINE}
+    LOCAL = f'engine = "cohere"\n[cohere]\nmodel = "{COHERE.name}"\n'
+
+    def use(self, id, code, config, model="", address=""):
+        store.set_languages(["en", "tr"], "en")
+        store.write(store.CONFIG, config)
+        self.addCleanup(store.CONFIG.unlink, missing_ok=True)
+        said = []
+        with mock.patch.object(models, "_apply", return_value=(True, "")) as apply, mock.patch.object(models, "background", lambda work, done: done(*work())):
+            languages.use_online(self.BY[id], "", model, address, lambda ok, why: said.append((ok, why)), code)
+        return said[0], *(apply.call_args.args if apply.called else ([], None))
+
+    def test_the_second_language_gets_a_profile_and_the_engine_stays(self):
+        for id, engine in (("groq", "remote"), ("soniox", "soniox")):
+            (ok, _), changes, trial = self.use(id, "tr", self.LOCAL + '[output.post_process]\ncommand = "x"\n[profiles.wordkeep-tr]\nengine = "gguf"\npost_process_command = "x"\n', "a-model")
+            c = dict(changes)
+            self.assertTrue(ok)
+            self.assertNotIn("engine", c)
+            self.assertNotEqual(c.get("whisper.mode"), "remote")
+            self.assertEqual((c["profiles.wordkeep-tr.engine"], c["profiles.wordkeep-tr.model"], c["profiles.wordkeep-tr.language"]), (engine, "a-model", "tr"))
+            self.assertTrue(c["profiles.wordkeep-tr.post_process_command"].endswith("--language tr"))
+            self.assertIn("engine", dict(trial))  # what is tried is the service, not the first language's model
+
+    def test_a_first_language_other_than_english_is_told(self):
+        store.set_languages(["tr"], "tr")
+        self.assertEqual(dict(models.online_changes(self.BY["groq"], code="tr"))["whisper.language"], "tr")
+        self.assertEqual(dict(models.online_changes(self.BY["deepgram"], code="tr"))["deepgram.language"], "tr")
+
+    def test_two_that_voxtype_keeps_in_one_place_are_refused(self):
+        groq = 'engine = "whisper"\n[whisper]\nmode = "remote"\nremote_provider = "groq"\n'
+        self.assertFalse(self.use("openai", "tr", groq)[0][0])
+        self.assertTrue(self.use("groq", "tr", groq)[0][0])
+        self.assertTrue(self.use("deepgram", "tr", groq)[0][0])
+        mine = 'engine = "whisper"\n[whisper]\nmode = "remote"\nremote_endpoint = "https://a.example/v1"\n'
+        self.assertFalse(self.use("custom", "tr", mine, "m", address="https://b.example/v1")[0][0])
+        self.assertTrue(self.use("custom", "tr", mine, "m", address="https://a.example/v1")[0][0])
+        second = self.LOCAL + '[whisper]\nremote_provider = "groq"\n[profiles.wordkeep-tr]\nengine = "remote"\n'
+        self.assertFalse(self.use("mistral", "en", second)[0][0])
+
+    def test_a_language_that_is_gone_by_then_gets_nothing(self):
+        store.set_languages(["en", "de"], "en")
+        with self.assertRaises(ValueError):
+            languages.online_plan(self.BY["groq"], "", "", "tr", None)
+
+    def test_what_is_tried_is_what_is_used(self):
+        (ok, _), changes, trial = self.use("groq", "tr", 'engine = "whisper"\n[whisper]\nmode = "remote"\nremote_provider = "groq"\nremote_model = "another"\n')
+        self.assertTrue(ok)
+        self.assertEqual(dict(changes)["profiles.wordkeep-tr.model"], dict(trial)["whisper.remote_model"])
+        self.assertNotIn("whisper.remote_model", dict(changes))  # the first language keeps its own
+
+    def test_it_is_shown_and_said(self):
+        store.set_languages(["en", "tr"], "tr")
+        c = {"engine": "cohere", "cohere": {"model": COHERE.name}, "whisper": {"remote_provider": "groq"}, "profiles": {"wordkeep-tr": {"engine": "remote"}}}
+        self.assertEqual(languages.current(c), ("online", self.BY["groq"]))
+        self.assertTrue(languages.online(c)[0])
+        self.assertEqual(languages.current(c, "en"), ("local", COHERE))
+        c["profiles"]["wordkeep-tr"] = {"engine": "whisper", "model": "small"}
+        self.assertEqual(languages.current(c)[0], "local")
+
+    def test_a_sound_is_read_where_its_language_goes(self):
+        store.set_languages(["en", "tr"], "tr")
+        with mock.patch.object(store, "config", return_value={"engine": "cohere", "profiles": {"wordkeep-tr": {"engine": "remote", "model": "x", "language": "tr"}}}):
+            words = store.engine_words()
+        self.assertEqual(words, ["@tr second None None", "--profile", "wordkeep-tr"])
+        self.assertEqual(set(store.ONLINE), {o.id for o in models.ONLINE if not models.shared(o)})
+        self.assertEqual(dict(models.profile_as_plain({"engine": "remote", "model": "x", "language": "tr"})),
+                         {"engine": "whisper", "whisper.mode": "remote", "whisper.remote_model": "x", "whisper.language": "tr"})
+        self.assertEqual(dict(models.profile_as_plain({"engine": "elevenlabs", "model": "x", "language": "tr"})),
+                         {"engine": "elevenlabs", "elevenlabs.model": "x", "elevenlabs.language_code": "tr"})
+
+    def test_a_key_in_the_settings_never_goes_to_another_server(self):
+        mine = self.LOCAL + '[whisper]\nremote_api_key = "k"\nremote_endpoint = "https://a.example/v1"\n'
+        for code in ("en", "tr"):
+            self.assertFalse(self.use("custom", code, mine, "m", address="https://b.example/v1")[0][0])
+            self.assertFalse(self.use("groq", code, mine)[0][0])
+            self.assertTrue(self.use("custom", code, mine, "m", address="https://a.example/v1")[0][0])
+            self.assertTrue(self.use("deepgram", code, mine)[0][0])
+
+    def test_a_sound_never_goes_to_a_service_chosen_after_it_was_said(self):
+        self.addCleanup(store.CONFIG.unlink, missing_ok=True)
+        local = self.LOCAL + f'[profiles.wordkeep-tr]\nengine = "gguf"\nmodel = "{QWEN.name}"\n[profiles.wordkeep-en]\nengine = "cohere"\n'
+        for now, other in (("en", "tr"), ("tr", "en")):
+            store.set_languages(["en", "tr"], now)
+            store.write(store.CONFIG, local)
+            words = store.engine_words()
+            with mock.patch.object(models, "_run", return_value=(True, "\n\nHello", "")) as run:
+                for changed, pair in ((local.replace('engine = "cohere"\n[cohere]', 'engine = "deepgram"\n[cohere]').replace('engine = "gguf"', 'engine = "soniox"'), ["en", "tr"]),
+                                      (local.replace('engine = "cohere"\n[cohere]', 'engine = "deepgram"\n[cohere]'), ["tr", "en"])):  # the languages changed places
+                    store.set_languages(pair, now)
+                    store.write(store.CONFIG, changed)
+                    with self.assertRaises(RuntimeError):
+                        models.transcribe("a.wav", words)
+                run.assert_not_called()
+                store.set_languages(["en", "tr"], other)  # swapping which one is on is fine
+                store.write(store.CONFIG, local)
+                self.assertEqual(models.transcribe("a.wav", words), "Hello")
+                asked = run.call_args.args[0]
+                self.assertFalse([w for w in asked if w.startswith("@")])
+                self.assertNotEqual(asked[asked.index("-c") + 1], str(store.CONFIG))  # the copy that was looked at
+
+    def test_an_own_server_needs_its_model_named(self):
+        self.assertFalse(self.use("custom", "tr", self.LOCAL, address="https://a.example/v1")[0][0])
+
+    def test_the_usual_model_is_said_outright(self):
+        self.assertEqual(dict(self.use("groq", "tr", self.LOCAL)[1])["profiles.wordkeep-tr.model"], self.BY["groq"].model)
+
+    def test_another_model_for_the_first_language_leaves_it(self):
+        store.set_languages(["en", "tr"], "en")
+        store.write(store.CONFIG, self.LOCAL + '[profiles.wordkeep-tr]\nengine = "soniox"\n')
+        self.addCleanup(store.CONFIG.unlink, missing_ok=True)
+        with mock.patch.object(models, "_apply", return_value=(True, "")) as apply, mock.patch.object(models, "background", lambda work, done: done(*work())), mock.patch.object(models.Local, "installed", True):
+            languages.use(next(m for m in models.LOCAL if m.name == "large-v3-turbo"), lambda *_: None, "en")
+        self.assertFalse([k for k, _v in apply.call_args.args[0] if k.startswith("profiles")])
+
+
 class Resting(Base):
     """The models leave the memory between dictations, when the person wants that."""
     def switch(self, on, config, start=True):
@@ -229,7 +346,7 @@ class Reading(Base):
     def test_a_local_second_language_never_goes_where_the_first_one_goes(self):
         store.set_languages(["en", "tr"], "tr")
         with mock.patch.object(store, "config", return_value={"whisper": {"mode": "remote"}, "profiles": {"wordkeep-tr": {"engine": "whisper", "model": "small", "language": "tr"}}}):
-            self.assertEqual(store.engine_words()[:2], ["--whisper-mode", "local"])
+            self.assertEqual(store.engine_words()[:3], ["@tr second here", "--whisper-mode", "local"])
 
 
 class Swapping(Base):

@@ -48,6 +48,7 @@ UNIT = HOME / ".config/systemd/user/wordkeep-engine.service.d/microphone.conf" i
 PREFS = HOME / ".config/voxtype/app.json"
 RUN = Path(GLib.get_user_runtime_dir()) / "voxtype"
 BRIDGE = str(PACKAGE / "engine/voxtype-audio-bridge") if OURS else shutil.which("voxtype-audio-bridge") or str(HOME / ".local/bin/voxtype-audio-bridge")
+ONLINE = ("deepgram", "elevenlabs", "assemblyai", "soniox", "xai")  # Voxtype's engines that are services
 OVERLAY = "wordkeep@wordkeep.local"
 KEYS = "org.gnome.settings-daemon.plugins.media-keys"
 KEY_DIR = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
@@ -247,11 +248,24 @@ def talk(action):
     return ["record", action, *([] if language() == pair()[0] else ["--profile", profile(language())])]
 
 
+def destination(code, c):
+    """Where the sound of a language goes with these settings: "@en first here", or the service. A recording goes only where its person knew it would."""
+    first = code == pair()[0]
+    whisper, engine = c.get("whisper", {}), c.get("engine", "whisper") if first else c.get("profiles", {}).get(profile(code), {}).get("engine")
+    place = f"@{code} {'first' if first else 'second'}"
+    if engine == "remote" or first and engine == "whisper" and "remote" in (whisper.get("mode"), whisper.get("backend")):
+        return f"{place} {whisper.get('remote_provider')} {whisper.get('remote_endpoint')}"
+    return f"{place} {engine if engine in ONLINE else 'here'}"
+
+
 def engine_words():
-    """What `voxtype transcribe` needs to use the model of the language that is on: it knows no profiles."""
+    """What models.transcribe() needs to use the model of the language that is on: first where it goes, then the words for Voxtype, which knows no profiles there."""
+    where = destination(language(), config())
     p = config().get("profiles", {}).get(profile(language()), {}) if language() != pair()[0] else {}
+    if p.get("engine") in ("remote", *ONLINE):
+        return [where, "--profile", profile(language())]  # models.transcribe() knows what to do with it
     here = ["--whisper-mode", "local"] if p.get("engine") == "whisper" else []  # or it goes where the first language's Whisper is
-    return here + [w for key in ("engine", "model", "language") if p.get(key) for w in (f"--{key}", p[key])]
+    return [where, *here] + [w for key in ("engine", "model", "language") if p.get(key) for w in (f"--{key}", p[key])]
 
 
 def set_languages(codes, now):

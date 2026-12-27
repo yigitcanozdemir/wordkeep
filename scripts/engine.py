@@ -176,10 +176,10 @@ def tests(home, run, wav, address):
     check(f"switches to {m.title}", ok and models.current()[1] is m, why or f"{time.monotonic() - start:.1f} s")
 
     # a real dictation
-    def dictate(sound, seconds):
+    def dictate(sound, seconds, *profile):
         out = run / "out.txt"
         out.unlink(missing_ok=True)
-        vox("record", "start", f"--file={out}")
+        vox("record", "start", *profile, f"--file={out}")
         t = time.monotonic()
         while store.state() != "recording" and time.monotonic() - t < 3:
             time.sleep(.02)
@@ -262,6 +262,23 @@ def tests(home, run, wav, address):
     check("switches to an online service", ok and models.current()[1] is own, why)
     check("keeps the key private", models.has_key(own) and models._own_keys()[0].stat().st_mode & 0o77 == 0 and "good" not in conf.read_text())
     check("dictates through it", dictate(wav, 11)[1].startswith("Hello from the test server"))
+
+    # a service for the second language only
+    import languages
+    store.set_pref("languages", {"pair": ["en", "tr"], "now": "en"})
+    models._apply([("engine", m.engine), (f"{m.engine}.model", m.name), ("whisper.mode", "local")], False)
+    got = []
+    with mock.patch.object(models, "background", lambda work, then: then(*work())):
+        languages.use_online(own, "", "test", address, lambda *a: got.append(a), "tr")
+    ok, why = got[0]
+    check("gives the second language a service of its own", ok and languages.current(code="tr")[1] is own and models.current()[1] is m, why)
+    there, here = dictate(wav, 11, "--profile", store.profile("tr"))[1], dictate(wav, 11)[1]
+    check("sends only that language there", there.startswith("Hello from the test server") and right(here, SAID) >= .95, f"{there[:40]} / {here[:40]}")
+    with mock.patch.object(store, "language", return_value="tr"):
+        words_there = store.engine_words()
+    check("reads a sound with it too", models.transcribe(wav, words_there).startswith("Hello from the test server"))
+    store.set_pref("languages", {"pair": ["en"], "now": "en"})
+    models._apply([(f"profiles.{store.profile('tr')}", None)], False)
 
     # a model that cannot start
     before = conf.read_text()

@@ -226,10 +226,6 @@ class ModelsPage(Gtk.Box):
     # ---- online
 
     def draw_online(self, kind, now):
-        first = store.pair()[0]
-        if self.language() != first:
-            self.body.append(label(tr("An online service can be used for your first language, {language}.", language=languages.name(first)), "sub", wrap=True, margin_top=20))
-            return
         self.body.append(box(Icon("mic", 20), Icon("globe", 20), label(tr("Your voice goes to the company you pick."), hexpand=True),
                              info(tr("They may charge you. Your key stays in a private file on this computer, and Wordkeep always shows “Online” while you use one.")),
                              gap=10, classes=("sub",), margin_top=20))
@@ -290,14 +286,16 @@ class ModelsPage(Gtk.Box):
                                      button(tr("Delete, frees {size}", size=models.size(frees or m.size)), yes, "btn", "bad"), vertical=True, gap=14, classes=("form",)))
 
     def online_form(self, parent, o):
-        has, c = models.has_key(o), store.config()
-        part = c.get("whisper" if o.preset or o.id == "custom" else o.id, {})
-        mine = models.current(c)[1] is o
+        has, c, code = models.has_key(o), store.config(), self.language()
+        part, whisper = c.get("whisper" if models.shared(o) else o.id, {}), c.get("whisper", {})
+        mine = languages.service(code, c) is o
+        used = any(languages.service(x, c) is o for x in store.pair())
+        named = part.get("remote_model" if models.shared(o) else "model") if code == store.pair()[0] else c.get("profiles", {}).get(store.profile(code), {}).get("model")
         key = Gtk.PasswordEntry(placeholder_text=tr("Saved. Paste a new one to replace it") if has else tr("Paste your key"), show_peek_icon=True, hexpand=True)
         key.add_css_class("field")
         key.update_property([Gtk.AccessibleProperty.LABEL], [f"{o.title} key"])
-        model = self.win.field((part.get("remote_model" if o.preset or o.id == "custom" else "model") or "") if mine else "", o.model or tr("The usual one"), tr("Model"))
-        address = self.win.field(part.get("remote_endpoint", "") if mine and o.id == "custom" else "", "https://…/v1", tr("Address"))
+        model = self.win.field((named or "") if mine else "", o.model or tr("The usual one"), tr("Model"))
+        address = self.win.field(whisper.get("remote_endpoint", "") if used and o.id == "custom" else "", "https://…/v1", tr("Address"))
         rows = []
         if o.id == "custom":
             rows += [label(tr("Address"), "sub", "small"), address]
@@ -312,9 +310,9 @@ class ModelsPage(Gtk.Box):
             typed = key.get_text().strip(), model.get_text().strip(), address.get_text().strip()
             p.popdown()
             self.wait(o)
-            models.use_online(o, *typed, self.switched(o.title))
+            languages.use_online(o, *typed, self.switched(tr(o.title), code), code)
         last = box(button(tr("Try it and use it"), go, "btn", "solid", hexpand=True), gap=8, margin_top=12)
-        if has and not mine:
+        if has and not used:
             last.append(button(tr("Forget key"), lambda: (p.popdown(), models.forget_key(o, lambda ok, why: (self.draw(), self.win.say(tr("Key deleted") if ok else why)))), "btn", "bad"))
         p = self.win.pop(parent, box(*rows, last, vertical=True, gap=5, classes=("form",), width_request=340))
         for e in (key, model, address):
