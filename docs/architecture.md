@@ -1,18 +1,24 @@
 # How the parts fit together
 
-```text
- shortcut ──► Voxtype (records, turns voice into text)
-                 │ text
-                 ▼
-          cleanup/cleanup.py ◄── terms.txt (your names)
-                 │ tidied text
-                 ▼
-          Voxtype pastes it and saves it to history
-                 │ state, voice level, history files
-        ┌────────┴────────┐
-        ▼                 ▼
-   overlay/ (bar)     app/ (window)
+```mermaid
+flowchart TD
+    key([Your shortcut]) --> rec[Voxtype records]
+    rec --> speech[Speech model<br>on this computer, or online by choice]
+    speech -- what you said --> rules[Rules<br>stutters and taught names]
+    names[(Your names<br>terms.txt)] --> rules
+    rules --> model[Language model suggests]
+    model --> check[merge checks every word]
+    check -- your words, tidied --> paste[Voxtype pastes and saves]
+    paste --> field([The app you were typing in])
+    paste -- history --> app[The window<br>app/]
+    rec -- voice level --> bar[The bar<br>overlay/]
+    classDef ours fill:#FFD61F,stroke:#1C1600,color:#1C1600
+    class rules,check,app,bar,names ours
 ```
+
+Yellow is Wordkeep, the rest is Voxtype and the models. The rules and the check live in `cleanup/cleanup.py`.
+
+If anything in the clean-up fails, what you said goes on unchanged.
 
 | Part | What it does |
 |---|---|
@@ -23,7 +29,7 @@
 | `app/draw.py`, `app/logos.py` | Icons, company logos, the graphics card, tabs, the live voice line, the strip of a day |
 | `overlay/` | The bar over other apps. A GNOME Shell extension, because GNOME gives ordinary windows no way to stay on top without being managed like a window |
 | `cleanup/cleanup.py` | Voxtype runs it on every dictation: text in, text out |
-| `scripts/` | `check.sh` runs every check, `shots.sh` takes pictures in a hidden desktop, `engine.py` tests a Voxtype version, `logo.py` draws the logo files |
+| `scripts/` | `check.sh` runs every check, `shots.sh` takes pictures in a hidden desktop, `engine.py` tests a Voxtype version, `logo.py` draws the logo and the picture in the README |
 
 ## Voxtype is the engine, unchanged
 
