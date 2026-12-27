@@ -2,12 +2,13 @@
 
 In order. Tick an item in the pull request that finishes it.
 
-- [ ] **Models.** The sidebar shows the speech model and what it runs on. A Models page downloads and switches them, and suggests one for this computer.
+- [x] **Models.** The sidebar shows the speech model and what it runs on. A Models page downloads and switches them, and suggests one for this computer. Ten online services work with a person's own key.
 - [ ] **Updates.** A quiet "Update" in the sidebar when a tested engine version is out. One click downloads, checks, switches and goes back on failure.
 - [ ] **Listen again.** Keep recordings as Opus for 7 days and at most 500 MB, oldest deleted first, easy to turn off.
 - [ ] **First start and names.** See below.
-- [ ] **Clean-up without Ollama.** Choose the model, or rules only on a computer without a graphics card.
-- [ ] **A package for Ubuntu**, then Fedora and Arch.
+- [ ] **Clean-up without Ollama.** The model can be chosen, and simple rules need none. What is left: run a small model without installing Ollama.
+- [ ] **Packages**, as in [ADR-0004](adr/0004-how-people-install-it.md): Ubuntu and Debian, then Arch and Fedora.
+- [ ] **Try the suggestions on slow computers.** They are estimates until somebody measures them.
 - [ ] **An overlay for KDE and Hyprland**, then macOS.
 - [ ] **Clean-up in languages other than English.**
 

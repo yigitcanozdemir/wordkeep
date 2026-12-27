@@ -13,46 +13,12 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import store  # noqa: E402
-from draw import DayStrip, Icon, Voice  # noqa: E402
+import models  # noqa: E402
+from draw import DayStrip, Icon, Mark, Voice  # noqa: E402
+from models_page import ModelsPage  # noqa: E402
+from parts import box, button, empty, esc, label  # noqa: E402
 
 PAGE = 60
-
-
-def label(text="", *classes, **props):
-    props.setdefault("xalign", 0)
-    w = Gtk.Label(label=text, **props)
-    for c in classes:
-        w.add_css_class(c)
-    return w
-
-
-def box(*children, vertical=False, gap=0, classes=(), **props):
-    w = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL, spacing=gap, **props)
-    for c in classes:
-        w.add_css_class(c)
-    for c in children:
-        w.append(c)
-    return w
-
-
-def button(text, act, *classes, icon=None, tip=None, **props):
-    inside = box(gap=9, halign=Gtk.Align.CENTER)
-    if icon:
-        inside.append(Icon(icon, 20))
-    if text:
-        inside.append(label(text))
-    b = Gtk.Button(child=inside, valign=Gtk.Align.CENTER, **props)
-    for c in classes or (("btn",) if text else ("icon",)):
-        b.add_css_class(c)
-    if tip:
-        b.set_tooltip_text(tip)
-        b.update_property([Gtk.AccessibleProperty.LABEL], [tip])
-    b.connect("clicked", lambda *_: act())
-    return b
-
-
-def esc(text):
-    return GLib.markup_escape_text(text)
 
 
 def day_name(day):
@@ -73,11 +39,6 @@ def spoken(seconds):
 
 def listed(items):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
-
-
-def empty(container):
-    while child := container.get_first_child():
-        container.remove(child)
 
 
 class Tile(Gtk.Box):
@@ -279,6 +240,8 @@ class Window(Adw.ApplicationWindow):
         self.stack.add_named(self.names_page(), "names")
         self.settings_scroll = self.scroll(box())
         self.stack.add_named(self.settings_scroll, "settings")
+        self.models_page = ModelsPage(self)
+        self.stack.add_named(self.scroll(self.models_page), "models")
         self.small_nav = box(*(self.nav_button(k, t, i, short=True) for k, t, i in self.PAGES), gap=4, visible=False)
         bar = box(self.small_nav, box(hexpand=True), Gtk.WindowControls(side=Gtk.PackType.END), margin_start=12, margin_end=10, margin_top=8)
         sheet = box(Gtk.WindowHandle(child=bar), self.stack, vertical=True, hexpand=True, overflow=Gtk.Overflow.HIDDEN, classes=("sheet",))
@@ -293,13 +256,14 @@ class Window(Adw.ApplicationWindow):
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self.on_key)
         self.add_controller(keys)
-        self.watches = [store.watch(store.HISTORY, self.reload_soon), store.watch(store.TERMS, self.names_changed)]
+        self.show_model()
+        self.watches = [store.watch(store.CONFIG, self.show_model), store.watch(store.RUN / "accel.json", self.show_model), store.watch(store.HISTORY, self.reload_soon), store.watch(store.TERMS, self.names_changed)]
         self._soon = 0
         self.connect("close-request", self.on_close)
         self.reload()
         self.go(page)
 
-    PAGES = (("history", "History", "history"), ("names", "Names", "names"), ("settings", "Settings", "settings"))
+    PAGES = (("history", "History", "history"), ("names", "Names", "names"), ("models", "Models", "models"), ("settings", "Settings", "settings"))
 
     # ---- frame
 
@@ -317,13 +281,24 @@ class Window(Adw.ApplicationWindow):
     def sidebar(self):
         self.days = box(vertical=True, gap=2)
         days = Gtk.ScrolledWindow(child=self.days, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
-        top = Gtk.WindowHandle(child=label("Wordkeep", "brand", margin_start=12, margin_top=18, margin_bottom=20))
+        top = Gtk.WindowHandle(child=box(Mark(34), label("Wordkeep", "brand"), gap=9, margin_start=10, margin_top=14, margin_bottom=16))
         side = box(top, *(self.nav_button(*p) for p in self.PAGES), vertical=True, gap=3, width_request=212, hexpand=False,
                    margin_start=12, margin_end=12, margin_bottom=14)
         self.days_title = label("Days", "sub", "small", "strong", margin_start=12, margin_top=22, margin_bottom=6)
         side.append(self.days_title)
         side.append(days)
+        self.model_name, self.model_where = label("", "strong", ellipsize=Pango.EllipsizeMode.END), label("", "sub", "small", ellipsize=Pango.EllipsizeMode.END)
+        foot = Gtk.Button(child=box(self.model_name, self.model_where, vertical=True, gap=1), tooltip_text="Change the model")
+        foot.add_css_class("day")
+        foot.connect("clicked", lambda *_: self.go("models"))
+        side.append(foot)
         return side
+
+    def show_model(self):
+        kind, m = models.current()
+        self.model_name.set_text(m if kind == "other" else m.title)
+        place = models.where()
+        self.model_where.set_text("Online" if kind == "online" else f"On your {place}" if place else "On this computer")
 
     def scroll(self, child):
         child.set_margin_top(18)
@@ -345,6 +320,8 @@ class Window(Adw.ApplicationWindow):
             self.fill_history()
         if page == "settings":
             self.fill_settings()
+        if page == "models":
+            self.models_page.fill()
         self.stack.set_visible_child_name(page)
         self.mark_nav()
 
@@ -736,11 +713,6 @@ class Window(Adw.ApplicationWindow):
         row("Shortcut", "Once to start, once to stop and paste", keys)
         mics = store.microphones()
         row("Microphone", None, choose(mics, store.microphone(), lambda v: (store.set_microphone(v), told(True, ""))))
-        have = store.models()
-        now = next(((e, f, t) for e, f, t in have if e == c.get("engine") and f == c.get(e, {}).get("model")), None)
-        row("Speech model", "Which model turns your voice into text",
-            choose([(m, m[2]) for m in have], now, lambda m: store.run([store.VOXTYPE, "config", "select-model", m[0], m[1]],
-                                                                          lambda ok, out: (ok and store.restart(), told(ok, out)))))
         limit = c.get("audio", {}).get("max_duration_secs", 60)
         row("Longest dictation", "It stops by itself after this",
             choose([(300, "5 minutes"), (900, "15 minutes"), (1800, "30 minutes"), (3600, "1 hour")], limit, put("audio.max_duration_secs")))
@@ -850,7 +822,7 @@ class App(Adw.Application):
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 50)
 
     def do_command_line(self, line):
-        page = next((a for a in line.get_arguments()[1:] if a in ("history", "names", "settings")), None)
+        page = next((a for a in line.get_arguments()[1:] if a in ("history", "names", "models", "settings")), None)
         if not self.win:
             self.win = Window(self, page or "history")
             self.win.connect("destroy", lambda *_: setattr(self, "win", None))

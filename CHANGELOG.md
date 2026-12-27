@@ -4,4 +4,7 @@
 
 - The app: History, Names and Settings, in a white and a black look
 - The bar shown while you talk, for GNOME 50
+- Models: download, switch and delete them in the app, with a suggestion for this computer
+- Ten online services with your own key, for speech, and four of them for the clean-up
+- A hamster
 - Clean-up that drops stutters and fixes names without rewording

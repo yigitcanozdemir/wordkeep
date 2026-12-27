@@ -7,7 +7,8 @@ window.vx { background: var(--base); color: var(--ink); }
 .vx label { color: inherit; }
 .vx .sub { color: var(--sub); }
 .vx .small { font-size: 15px; }
-.vx .h1 { font-size: 50px; font-weight: 760; font-stretch: expanded; letter-spacing: -1.6px; line-height: 1.02; }
+/* The faint shadow makes GTK clear one more pixel around the letters; without it a page change leaves a speck behind. */
+.vx .h1 { text-shadow: 0 0 2px rgba(128,128,128,.02); font-size: 50px; font-weight: 760; font-stretch: expanded; letter-spacing: -1.6px; line-height: 1.02; }
 .vx .lead { font-size: 19px; line-height: 1.12; }
 .vx .h2 { font-size: 21px; font-weight: 720; font-stretch: semi-expanded; letter-spacing: -0.3px; }
 .vx .brand { font-size: 22px; font-weight: 780; font-stretch: expanded; letter-spacing: -0.8px; }
@@ -100,3 +101,6 @@ window.vx { background: var(--base); color: var(--ink); }
 .vx windowcontrols button { min-width: 36px; min-height: 36px; color: var(--sub); }
 .vx windowcontrols button > image { background: none; box-shadow: none; }
 .vx windowcontrols button:hover { background: var(--chip); color: var(--ink); }
+.vx .tag { background: #FFD61F; color: #1C1600; border-radius: 7px; padding: 2px 8px; font-size: 14px; font-weight: 640; }
+.vx .inuse { padding: 0 12px; }
+.vx passwordentry.field > text { font-size: 16px; }

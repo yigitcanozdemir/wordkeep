@@ -25,10 +25,6 @@ BRIDGE = shutil.which("voxtype-audio-bridge") or str(HOME / ".local/bin/voxtype-
 OVERLAY = "wordkeep@wordkeep.local"
 KEYS = "org.gnome.settings-daemon.plugins.media-keys"
 KEY_DIR = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
-MODELS = {  # file name start: (engine, name, what to expect)
-    "cohere-transcribe-2.0": ("cohere", "Cohere 2.0"),
-    "Qwen3-ASR": ("gguf", "Qwen3-ASR"),
-}
 
 
 def run(args, done=None):
@@ -227,15 +223,6 @@ def setting(key, value, done=None):
         run([VOXTYPE, "config", "unset", key], after)
     else:
         run([VOXTYPE, "config", "set", key, str(value).lower() if isinstance(value, bool) else str(value)], after)
-
-
-def models():
-    out = []
-    for f in sorted((HOME / ".local/share/voxtype/models").glob("*.gguf")):
-        for start, (engine, label) in MODELS.items():
-            if f.name.startswith(start):
-                out.append((engine, f.name, label))
-    return out
 
 
 def microphones():

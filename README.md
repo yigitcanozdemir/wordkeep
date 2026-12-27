@@ -2,7 +2,7 @@
 
 <p align="center">
   Press a shortcut, talk, and your words land where your cursor is.<br>
-  Free, open source, and everything runs on your own computer.
+  Free, open source, and it runs on your own computer.
 </p>
 
 <p align="center">
@@ -23,6 +23,7 @@
 - **Leaves your sentences alone.** It drops "um" and stutters, and fixes names. It never rewords you.
 - **Learns the names you use.** Select a wrong word, type the right one, and it knows it from then on.
 - **Remembers what you said.** Search, copy or delete any dictation. You choose how long they are kept.
+- **Suggests a model for your computer.** Pick another one, or use an online service with your own key.
 - **Shows that it is listening.** A small bar with your voice and a timer, over any app.
 
 <table>
@@ -33,6 +34,12 @@
   <tr>
     <td align="center">While you talk</td>
     <td align="center">The names it knows</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="assets/models.png" alt="The Models page, with one model suggested for this computer"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">Models, with a suggestion for your computer</td>
   </tr>
 </table>
 
@@ -50,7 +57,9 @@ If the language model is slow or missing, you get your original words.
 
 ## Private by design
 
-Your voice, your text and your names stay on your computer. Wordkeep has no account, no server and no tracking. It goes online only when you check for updates. History is a plain file in your home folder, and you can turn it off.
+Your voice, your text and your names stay on your computer. Wordkeep has no account, no server and no tracking. It goes online only when you check for updates or download a model. History is a plain file in your home folder, and you can turn it off.
+
+**Online services are your choice.** On a slow computer you can use Groq, OpenAI, Mistral, Together AI, Deepgram, ElevenLabs, AssemblyAI, Soniox, xAI or your own server, with your own key. Your voice then goes to that company, and Wordkeep always shows "Online" when it does. Keys are kept in a private file on your computer.
 
 ## Try it
 
@@ -95,7 +104,7 @@ Then switch on "Tidy what I say" in Settings.
 
 ## What comes next
 
-Choosing and downloading models in the app, updates with one click, listening to a dictation again, and a first start that learns your names by hearing you say them. Then a package for Ubuntu, and other systems after it. The whole list is in the [roadmap](docs/roadmap.md).
+Updates with one click, listening to a dictation again, and a first start that learns your names by hearing you say them. Then a package for Ubuntu, and other systems after it. The whole list is in the [roadmap](docs/roadmap.md).
 
 ## Contribute
 
