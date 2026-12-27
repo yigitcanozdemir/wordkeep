@@ -13,7 +13,7 @@ desk() { # name, look, screen size
     mkdir -p "$h/run/voxtype" "$h/.config" "$h/.local/share/fonts" "$h/.local/share/gnome-shell/extensions"
     chmod 700 "$h/run"
     cp "$repo/fonts/MonaSans.ttf" "$h/.local/share/fonts/"
-    cp -r "$repo/overlay" "$h/.local/share/gnome-shell/extensions/wordkeep@wordkeep.local"
+    cp -R "$repo/overlay" "$h/.local/share/gnome-shell/extensions/wordkeep@wordkeep.local"
     # The private bus also stands in for the system one: on the real one this desktop would mount disks and talk to the login screen.
     env -u DISPLAY -u WAYLAND_DISPLAY -u PULSE_SERVER HOME="$h" XDG_RUNTIME_DIR="$h/run" XDG_CONFIG_HOME="$h/.config" \
         XDG_DATA_HOME="$h/.local/share" XDG_STATE_HOME="$h/.state" XDG_CACHE_HOME="$h/.cache" PYTHONDONTWRITEBYTECODE=1 \
