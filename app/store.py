@@ -15,6 +15,7 @@ import tempfile
 import threading
 import tomllib
 import unicodedata
+import zlib
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -159,13 +160,16 @@ def _day(file):
     return _days[file][1]
 
 
-def dictations():
-    """All of them, the newest first. The engine packs days older than a week."""
-    out = {}
-    for f in [*HISTORY.glob("*.jsonl.gz"), *HISTORY.glob("*.jsonl")]:
+def dictations(packed=True):
+    """All of them, the newest first. The engine packs days older than a week, and those take longer to read."""
+    out, files = {}, [*(HISTORY.glob("*.jsonl.gz") if packed else ()), *HISTORY.glob("*.jsonl")]
+    if packed:
+        for gone in set(_days) - set(files):
+            _days.pop(gone, None)
+    for f in files:
         try:
             out.update((d.id, d) for d in _day(f))
-        except (OSError, EOFError):
+        except (OSError, EOFError, zlib.error):
             continue  # it is being packed or deleted right now, or it is damaged
     return sorted(out.values(), key=lambda d: d.start, reverse=True)
 

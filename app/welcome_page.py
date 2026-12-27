@@ -16,6 +16,7 @@ class WelcomePage(Gtk.Box):
     def __init__(self, win):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.win, self.model, self.ready, self.pc, self.code, self.mics = win, None, False, None, "en", None
+        self.asking = False  # the first page is on the screen
 
     def open(self):
         """The computer is looked at off the interface thread; the page is there at once."""
@@ -24,12 +25,17 @@ class WelcomePage(Gtk.Box):
         self.code = spoken if spoken in languages.NAMES else "en"
         self.basics()
 
+        found = {}
+
         def look():
-            self.pc = models.computer()
-            self.mics = store.microphones()
-            self.model = languages.best(self.code, self.pc)
+            found.update(pc=models.computer(), mics=store.microphones())
             return True, ""
-        models.background(look, lambda *_: self.basics())
+
+        def seen(*_):
+            self.pc, self.mics = found.get("pc"), found.get("mics", [])
+            if self.asking and self.pc:
+                self.speaks(self.code)
+        models.background(look, seen)
 
     def row(self, icon, title, control, first=False, about=None):
         name = box(icon, label(title, "strong"), gap=14, hexpand=True)
@@ -40,6 +46,7 @@ class WelcomePage(Gtk.Box):
         return box(name, control, gap=20, classes=("setrow", "first") if first else ("setrow",))
 
     def basics(self):
+        self.asking = True
         empty(self)
         self.append(box(Mark(64), margin_bottom=16))
         self.append(label(tr("Talk instead of typing"), "h1", wrap=True))
@@ -84,7 +91,7 @@ class WelcomePage(Gtk.Box):
 
     def fetch(self):
         """Names while the model is on its way."""
-        m = self.model
+        m, self.asking = self.model, False
         empty(self)
         self.append(label(tr("Which names do you say often?"), "h1", wrap=True))
         self.append(label(tr("People, products, places. Three are enough."), "lead", wrap=True, margin_top=10))

@@ -55,7 +55,9 @@ class History(unittest.TestCase):
             f.write(line("3", "packed"))
         (s.HISTORY / "2026-01-04.jsonl").write_text(line("4", "new"))
         (s.HISTORY / "2026-01-05.jsonl.gz").write_bytes(b"damaged")
+        (s.HISTORY / "2026-01-06.jsonl.gz").write_bytes(gzip.compress(b"x")[:10] + b"\xff" * 30)
         self.assertEqual([d.text for d in s.dictations()], ["new", "packed"])
+        self.assertEqual([d.text for d in s.dictations(packed=False)], ["new"])
         (s.HISTORY / "2026-01-03.jsonl").write_text(line("3", "packed"))  # both are there for a moment
         self.assertEqual(len(s.dictations()), 2)
         same = s.dictations()[0]
@@ -63,6 +65,9 @@ class History(unittest.TestCase):
         with open(s.HISTORY / "2026-01-04.jsonl", "a") as f:
             f.write(line("6", "newer"))
         self.assertEqual([d.text for d in s.dictations()], ["newer", "new", "packed"])
+        (s.HISTORY / "2026-01-04.jsonl").unlink()
+        s.dictations()
+        self.assertNotIn(s.HISTORY / "2026-01-04.jsonl", s._days)
 
     def test_a_correction_leaves_longer_words_alone(self):
         self.assertEqual(s.corrected("post the postbox to post", "post", "Postgres"), "Postgres the postbox to Postgres")

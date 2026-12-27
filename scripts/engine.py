@@ -195,8 +195,9 @@ def tests(home, run, wav, address):
         vox("history", "delete", said[0].id)
         check("deletes a dictation", not store.dictations())
     ok, why = models._apply([("history.enabled", "false"), ("audio.keep_failed_recordings", "false"), ("output.keep_undelivered_text", "false")], False)
-    dictate(wav, 11)
-    check("keeps nothing while saving is off", ok and not store.dictations() and not [f for f in Path(os.environ["XDG_STATE_HOME"]).rglob("*.wav")], why)
+    text = dictate(wav, 11)[1]
+    left = [f for end in ("*.wav", "*.txt") for f in Path(os.environ["XDG_STATE_HOME"]).rglob(end)]
+    check("keeps nothing while saving is off", ok and right(text, SAID) > .9 and not store.dictations() and not left, why)
     models._apply([("history.enabled", "true")], False)
     quiet = run / "quiet.wav"
     with wave.open(str(quiet), "wb") as w:

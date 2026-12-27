@@ -270,10 +270,18 @@ def use_microphone(name, done):
                 return True, ""
             if before is not None:
                 store.write(store.UNIT, before)
-                _run(["systemctl", "--user", "daemon-reload"])
-                _restart()
+            else:
+                store.UNIT.unlink(missing_ok=True)
+            _run(["systemctl", "--user", "daemon-reload"])
+            _restart()
             return False, tr("The microphone could not be changed")
     background(work, done)
+
+
+def put_back(settings):
+    """The settings as they were, when a later step of the same change failed."""
+    store.write(store.CONFIG, settings)
+    return _restart()
 
 
 def _apply(changes, test):
@@ -412,7 +420,7 @@ def use_online(o, key, model, address, done):
         done(False, tr("The address must start with https://, or be a computer in your own network"))
         return
 
-    def work():
+    def switch():
         file = KEYS / o.id
         old = file.read_text() if file.exists() else None
         owner = key_owner()
@@ -437,6 +445,10 @@ def use_online(o, key, model, address, done):
             stale = not mine and has_key(o)
             store.set_pref("server", owner if stale else address)
         return ok, message
+
+    def work():
+        with _one:  # the key changes together with the settings: a dictation in between would send it to the old server
+            return switch() if _idle() else (False, tr("Finish your dictation first"))
     background(work, done)
 
 

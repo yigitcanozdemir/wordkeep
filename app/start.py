@@ -55,6 +55,9 @@ retention_days = 30
 """
 
 
+_made = []  # the settings this start wrote
+
+
 def needed():
     return store.OURS and not store.CONFIG.exists()
 
@@ -66,12 +69,12 @@ def write_settings(engine, model, code="en"):
         store.write(store.TERMS, "# One name a line. After = come the ways it is misheard, with commas between.\n")
     if "cleanup" not in store.prefs():
         store.set_pref("cleanup", {"kind": "rules"})
-    if code != "en":
-        store.set_languages([code], code)
     if not store.CONFIG.exists():
-        store.write(store.CONFIG, CONFIG.format(
+        store.set_languages([code], code)  # also for English: an earlier try may have left another one
+        _made.append(CONFIG.format(
             engine=engine, model=model, code=code, language="" if engine == "parakeet" else f'language = "{code}"\n',
             cleanup=store.CLEANUP if code == "en" else f"{store.CLEANUP} --language {code}"))
+        store.write(store.CONFIG, _made[-1])
 
 
 def take_shortcut(accel=KEYS):
@@ -94,7 +97,7 @@ def switch_on(done):
     """Starts the engine now and at every login. When it does not start, the settings go again, so the next start asks once more."""
     def work():
         ok, why = models.start_engine()
-        if not ok:
-            store.CONFIG.unlink(missing_ok=True)
+        if not ok and _made and store.CONFIG.exists() and store.CONFIG.read_text(encoding="utf-8") == _made[-1]:
+            store.CONFIG.unlink()  # only what we wrote, and nobody changed
         return ok, why
     models.background(work, done)

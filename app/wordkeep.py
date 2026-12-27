@@ -239,6 +239,7 @@ class Window(Adw.ApplicationWindow):
         self.add_css_class("vx")
         self.popover, self.day, self.shown, self.gone, self.query = None, None, PAGE, {}, ""
         self.all, self.known, self.mics = [], store.names(), []
+        self.packed = False  # days older than a week are read a moment later
         self.nav = {}
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=140, vexpand=True, hexpand=True)
         self.tile = Tile(self)
@@ -278,6 +279,11 @@ class Window(Adw.ApplicationWindow):
         self._soon = 0
         self.connect("close-request", self.on_close)
         self.reload()
+
+        def unpacked(*_):
+            self.packed = True
+            self.reload()
+        models.background(lambda: (store.dictations(), (True, ""))[1], unpacked)
         self.go(page)
         if start.needed():
             self.welcome(True)
@@ -469,7 +475,7 @@ class Window(Adw.ApplicationWindow):
         return False
 
     def reload(self):
-        self.all = [d for d in store.dictations() if d.id not in self.gone]
+        self.all = [d for d in store.dictations(self.packed) if d.id not in self.gone]
         if self.day and not any(d.day == self.day for d in self.all):
             self.day = None
         self.fill_days()
@@ -798,18 +804,33 @@ class Window(Adw.ApplicationWindow):
             if not ok:
                 self.fill_settings()  # the switch goes back to what is true
 
+        def changing(begin):
+            """Nothing else can be switched until the engine runs with it, and closing the window does not stop it."""
+            if store.state() not in ("idle", "off", "stopped"):
+                told(False, tr("Finish your dictation first"))
+                return
+            app = self.get_application()
+            app.hold()
+            page.set_sensitive(False)
+
+            def done(ok, message):
+                page.set_sensitive(True)
+                app.release()
+                told(ok, message)
+            begin(done)
+
         def put(key):
-            return lambda v: models.change({key: v}, told)
+            return lambda v: changing(lambda done: models.change({key: v}, done))
 
         def save_new(on):
             """Private means nowhere: the engine also keeps recordings that failed and text it could not paste."""
-            models.change({"history.enabled": on, "audio.keep_failed_recordings": on, "output.keep_undelivered_text": on}, told)
+            changing(lambda done: models.change({"history.enabled": on, "audio.keep_failed_recordings": on, "output.keep_undelivered_text": on}, done))
 
         head("Talking")
         keys = Gtk.Button(child=self.keycaps(), tooltip_text=tr("Change the keys"))
         keys.connect("clicked", lambda b: self.change_keys(b))
         row("keyboard", "Shortcut", "Once to start, once to stop and paste", keys)
-        row("mic", "Microphone", None, choose([(None, "The usual one"), *self.mics], store.microphone(), lambda v: models.use_microphone(v, told)))
+        row("mic", "Microphone", None, choose([(None, "The usual one"), *self.mics], store.microphone(), lambda v: changing(lambda done: models.use_microphone(v, done))))
         limit = c.get("audio", {}).get("max_duration_secs", 60)
         row("clock", "Longest dictation", "It stops by itself after this",
             choose([(300, "5 minutes"), (900, "15 minutes"), (1800, "30 minutes"), (3600, "1 hour")], limit, put("audio.max_duration_secs")))
@@ -822,7 +843,7 @@ class Window(Adw.ApplicationWindow):
         head("Writing")
         tidy = bool(c.get("output", {}).get("post_process", {}).get("command"))
         row("broom", "Tidy what I say", "Drops “um” and stutters, fixes names. Never rewords you", switch(
-            tidy, lambda on: languages.tidying(on, told)))
+            tidy, lambda on: changing(lambda done: languages.tidying(on, done))))
         row("clipboard", "Give my clipboard back", "What you had copied returns after the paste", switch(
             c.get("output", {}).get("restore_clipboard", False), put("output.restore_clipboard")))
 
@@ -897,8 +918,11 @@ class Window(Adw.ApplicationWindow):
     def clear_all(self, parent):
         def yes():
             p.popdown()
-            store.forget_kept()
-            store.run([store.VOXTYPE, "history", "clear", "--yes"], lambda ok, out: (self.reload(), self.fill_settings(), self.say(tr("All deleted") if ok else tr("Could not delete them"))))
+
+            def work():
+                store.forget_kept()
+                return models._run([store.VOXTYPE, "history", "clear", "--yes"])[0], ""
+            models.background(work, lambda ok, _why: (self.reload(), self.fill_settings(), self.say(tr("All deleted") if ok else tr("Could not delete them"))))
         p = self.pop(parent, box(label(tr("Delete every dictation? This can’t be undone."), wrap=True, max_width_chars=30),
                                  button(tr("Delete all"), yes, "btn", "bad"), vertical=True, gap=14, classes=("form",)))
 

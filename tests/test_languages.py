@@ -93,6 +93,20 @@ class Tidying(Base):
         self.assertIsNone(languages.tidy_now())
         self.assertNotIn("output.post_process.command", dict(languages.plain_changes("en", COHERE, None)))
 
+    def test_a_shortcut_that_cannot_follow_brings_the_settings_back(self):
+        store.set_languages(["en"], "en")
+        store.write(store.CONFIG, "# before\n")
+        self.addCleanup(store.CONFIG.unlink, missing_ok=True)
+        said = []
+
+        def apply(*_):
+            store.write(store.CONFIG, "# after\n")
+            return True, ""
+        with mock.patch.object(models, "_apply", apply), mock.patch.object(models, "_restart", return_value=True), mock.patch.object(models.Local, "installed", True), \
+                mock.patch.object(models, "background", lambda work, done: done(*work())), mock.patch.object(store, "_point_shortcut", return_value=False):
+            languages.choose("en", "tr", {"en": COHERE, "tr": QWEN}, lambda ok, _why: said.append(ok))
+        self.assertEqual((said, store.CONFIG.read_text(), store.pair()), ([False], "# before\n", ["en"]))
+
     def test_one_language_is_set_for_its_new_model_too(self):
         store.set_languages(["tr"], "tr")
         whisper = next(m for m in models.LOCAL if m.name == "large-v3-turbo")

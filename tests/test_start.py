@@ -44,6 +44,23 @@ class FirstStart(unittest.TestCase):
             with mock.patch.object(start.models, "start_engine", return_value=(ok, "")), mock.patch.object(start.models, "background", lambda work, done: done(*work())):
                 start.switch_on(lambda *_: None)
             self.assertEqual(store.CONFIG.exists(), ok)
+            store.CONFIG.unlink(missing_ok=True)
+
+    def test_settings_somebody_changed_meanwhile_stay(self):
+        start.write_settings("cohere", "a-model.gguf", "tr")
+
+        def fails():
+            store.CONFIG.write_text('engine = "whisper"')
+            return False, ""
+        with mock.patch.object(start.models, "start_engine", fails), mock.patch.object(start.models, "background", lambda work, done: done(*work())):
+            start.switch_on(lambda *_: None)
+        self.assertEqual(store.config(), {"engine": "whisper"})
+
+    def test_another_try_in_english_forgets_the_language_before(self):
+        start.write_settings("gguf", "x", "tr")
+        store.CONFIG.unlink()
+        start.write_settings("cohere", "a-model.gguf", "en")
+        self.assertEqual(store.pair(), ["en"])
 
 
 class WhichEngine(unittest.TestCase):

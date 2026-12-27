@@ -93,7 +93,7 @@ class Languages(Gtk.Box):
         if store.swap():
             self.win.language_changed()
         else:
-            self.win.say(tr("Finish your dictation first"))
+            self.win.say(tr("Your desktop did not accept the change of the shortcut") if store.state() in ("idle", "off", "stopped") else tr("Finish your dictation first"))
             self.draw()
 
     def apply(self):
