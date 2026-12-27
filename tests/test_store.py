@@ -55,5 +55,15 @@ class Microphone(unittest.TestCase):
         self.assertNotIn("bad", s.UNIT.read_text())
 
 
+class Feedback(unittest.TestCase):
+    def test_a_report_fills_the_form_and_keeps_the_person_out(self):
+        address = s.issue("bug.yml", system="Ubuntu 26.04 & more", engine="")
+        self.assertTrue(address.startswith("https://github.com/"))
+        self.assertIn("template=bug.yml&system=Ubuntu+26.04+%26+more", address)
+        self.assertNotIn("engine=", address)
+        for private in (os.path.expanduser("~"), os.uname().nodename):
+            self.assertNotIn(private, s.system())
+
+
 if __name__ == "__main__":
     unittest.main()

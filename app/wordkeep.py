@@ -760,6 +760,30 @@ class Window(Adw.ApplicationWindow):
             store.run([store.VOXTYPE, "check-update"], lambda ok, out: (check.set_sensitive(True), self.say(
                 "You have the newest version" if "latest version" in out else "A newer version is out" if ok else "Could not check now")))
         row("refresh", "Engine updates", "Voxtype turns your voice into text", check)
+        row("bug", "Something is wrong", "Opens GitHub with your system and model filled in. You read it and send it yourself", button("Report", self.report, "btn"))
+        row("bulb", "I have an idea", None, button("Share", lambda: self.browse(store.issue("idea.yml")), "btn"))
+        row("code", "Source code", "Wordkeep is free and open source, under the MIT licence", button("GitHub", lambda: self.browse(store.HOMEPAGE), "btn"))
+        if shown[0]:
+            page.append(label(f"Wordkeep {store.VERSION}", "sub", "small", margin_top=22))
+
+    def browse(self, address):
+        def opened(launcher, result):
+            try:
+                launcher.launch_finish(result)
+            except GLib.Error:
+                self.say("Could not open the browser")
+        Gtk.UriLauncher(uri=address).launch(self, None, opened)
+
+    def report(self):
+        """The facts take a moment to collect, so they are read off the interface thread."""
+        found = {}
+
+        def look():
+            kind, m = models.current()
+            found["system"] = ", ".join(filter(None, (store.system(), models.computer()["gpu"])))
+            found["engine"] = f"Wordkeep {store.VERSION}, Voxtype {store.engine()}, " + ("another model" if kind == "other" else m.title)
+            return True, ""
+        models.background(look, lambda *_: self.browse(store.issue("bug.yml", **found)))
 
     def pick_look(self, b, name):
         store.set_pref("look", name)

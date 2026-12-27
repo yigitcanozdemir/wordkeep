@@ -3,15 +3,19 @@ import datetime as dt
 import difflib
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
 import threading
 import tomllib
 from pathlib import Path
+from urllib.parse import urlencode
 
 from gi.repository import Gio, GLib
 
+VERSION = "0.1.0"
+HOMEPAGE = "https://github.com/yigitcanozdemir/wordkeep"
 HOME = Path.home()
 VOXTYPE = shutil.which("voxtype") or str(HOME / ".local/bin/voxtype")
 HISTORY = HOME / ".local/share/voxtype/history"
@@ -325,3 +329,30 @@ def prefs():
 
 def set_pref(key, value):
     write(PREFS, json.dumps({**prefs(), key: value}))
+
+
+# ---- feedback
+
+def issue(template, **fields):
+    """The address of a new issue with the fields of its form filled in. The person reads and sends it themselves."""
+    return f"{HOMEPAGE}/issues/new?" + urlencode({"template": template, **{k: v for k, v in fields.items() if v}})
+
+
+def system():
+    """The parts of this computer a bug report needs, and nothing about the person: 'Ubuntu 26.04 LTS, GNOME Shell 50.1, wayland'."""
+    try:
+        name = platform.freedesktop_os_release().get("PRETTY_NAME", "Linux")
+    except OSError:
+        name = "Linux"
+    return ", ".join(filter(None, (name, _said(["gnome-shell", "--version"]), os.environ.get("XDG_SESSION_TYPE"))))
+
+
+def _said(args):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def engine():
+    return _said([VOXTYPE, "--version"]).removeprefix("voxtype ")
