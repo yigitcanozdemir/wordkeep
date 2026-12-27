@@ -80,6 +80,12 @@ def take_shortcut(accel=KEYS):
     return used
 
 
+def show_bar():
+    """GNOME finds a newly installed extension only at the next login, so the wish is noted now."""
+    if not store.overlay_on():
+        store.set_overlay(True)
+
+
 def switch_on(done):
     """Starts the engine now and at every login."""
     store.run(["systemctl", "--user", "enable", "--now", store.SERVICE], done)

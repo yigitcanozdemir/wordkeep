@@ -68,6 +68,7 @@ def window():
     """Walks through the pages, then ends."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
     import learn
+    import models
     import store
     import wordkeep
     from gi.repository import GLib
@@ -116,8 +117,20 @@ def window():
         page.forms = {"Hetzner": ["", ""], "Siobhan": ["shivon", "shavon"], "Nguyen": ["wind"]}
         page.show_result()
 
+    def welcome_names():
+        class Slow:  # nothing is downloaded in a hidden desktop
+            def __init__(self, m, _done):
+                self.listeners = self
+                self.m = m
+
+            def append(self, tell):
+                tell(.43)
+        app.win.welcome_page.model = models.LOCAL[1]
+        models.Download = Slow
+        app.win.welcome_page.fetch()
+        app.win.welcome_page.words.take("Maya, Hetzner, Claude Code")
+
     def key_form():
-        import models
         app.win.models_page.online_form(app.win.models_page.tabs, models.ONLINE[0])
     def tab(tabs, key):
         app.win.popover and app.win.popover.popdown()
@@ -126,7 +139,8 @@ def window():
     steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
              ("models-online", lambda: tab(pages(), "online")), ("key", key_form), ("models-tidy", lambda: tab(pages(), "tidy")),
              ("settings", lambda: app.win.go("settings")), ("settings-writing", lambda: tab(sets(), "Writing")),
-             ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("listening", live)]
+             ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("welcome", lambda: app.win.welcome(True)), ("welcome-names", welcome_names),
+             ("listening", lambda: (app.win.welcome(False), live()))]
     at = 1500
     for what, act in steps:
         GLib.timeout_add(at, lambda act=act: act() and False)
