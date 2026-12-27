@@ -84,12 +84,16 @@ class Turkish(unittest.TestCase):
                          ["Arapça", "Çekçe", "Çince", "Danca", "Hintçe", "İngilizce", "Yunanca"])
 
     def test_the_choice_wins_over_the_computer(self):
-        with mock.patch.object(words.GLib, "get_language_names", return_value=["tr_TR.UTF-8", "tr", "C"]):
+        with mock.patch.object(words, "_computer", "tr"):
             self.assertEqual(words.language(), "tr")
             store.set_pref("words", None)
             self.assertEqual(words.language(), "tr")
             store.set_pref("words", "en")
             self.assertEqual(words.language(), "en")
+        with mock.patch.object(words, "_computer", "en"):
+            store.set_pref("words", None)
+            words.load()
+            self.assertEqual(words.tr("Settings"), "Settings")
 
 
 if __name__ == "__main__":

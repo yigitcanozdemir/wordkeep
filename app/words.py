@@ -10,6 +10,7 @@ import store
 FOLDER = Path(__file__).with_name("words")
 LANGUAGES = {"en": "English", "tr": "Türkçe"}  # each in its own language, so that everybody finds theirs
 _said = {}
+_computer = (GLib.get_language_names() or [""])[0].split("_")[0]  # read once, because load() changes what GLib answers
 
 
 def chosen():
@@ -19,8 +20,7 @@ def chosen():
 
 
 def language():
-    system = (GLib.get_language_names() or [""])[0].split("_")[0]
-    return chosen() or (system if system in LANGUAGES else "en")
+    return chosen() or (_computer if _computer in LANGUAGES else "en")
 
 
 def load():
@@ -28,7 +28,7 @@ def load():
     _said.clear()
     if code != "en":
         _said.update(json.loads((FOLDER / f"{code}.json").read_text(encoding="utf-8")))
-        os.environ["LANGUAGE"] = code  # for the few words GTK brings itself
+    os.environ["LANGUAGE"] = code  # for the few words GTK brings itself
 
 
 def tr(text, **parts):
