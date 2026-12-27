@@ -1,7 +1,8 @@
 """Small builders used by every page."""
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import GLib, Gtk  # noqa: E402
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
 
 from draw import Icon  # noqa: E402
 
@@ -56,3 +57,64 @@ def info(text):
     b.add_css_class("info")
     b.update_property([Gtk.AccessibleProperty.LABEL], [text])
     return b
+
+
+class Words(Gtk.Box):
+    """A list of words, each its own tag. Enter adds what was typed; Enter with nothing typed calls done()."""
+    __gtype_name__ = "VxWords"
+
+    def __init__(self, words, field, done):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.words, self.field, self.done = list(words), field, done
+        self.tags = Adw.WrapBox(child_spacing=6, line_spacing=6, natural_line_length=340)
+        self.append(self.tags)
+        self.append(field)
+        field.connect("activate", self.enter)
+        field.connect("changed", self.typed)
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self.key)
+        field.add_controller(keys)
+        self.draw()
+
+    def draw(self):
+        self.tags.remove_all()
+        for w in self.words:
+            text = label(w, "strong", ellipsize=Pango.EllipsizeMode.END)
+            self.tags.append(box(text, button("", lambda w=w: self.drop(w), "icon", icon="close", tip=f"Remove {w}"), gap=2, classes=("heardtag",)))
+        self.tags.set_visible(bool(self.words))
+
+    def drop(self, word):
+        self.words.remove(word)
+        self.draw()
+        self.field.grab_focus()
+
+    def take(self, text):
+        """Turns typed text into tags. A pasted list with commas becomes several."""
+        for w in (" ".join(part.split()) for part in text.split(",")):
+            if w and w.lower() not in (x.lower() for x in self.words):
+                self.words.append(w)
+        self.draw()
+
+    def typed(self, field):
+        text = field.get_text()
+        if "," in text:
+            self.take(text)
+            GLib.idle_add(lambda: field.set_text("") and False)
+
+    def enter(self, field):
+        if not field.get_text().strip():
+            self.done()
+            return
+        self.take(field.get_text())
+        field.set_text("")
+
+    def key(self, _keys, value, _code, _state):
+        if value == Gdk.KEY_BackSpace and not self.field.get_text() and self.words:
+            self.drop(self.words[-1])
+            return True
+        return False
+
+    def all(self):
+        """The tags and what is still in the field, so Save never loses a typed word."""
+        self.take(self.field.get_text())
+        return self.words
