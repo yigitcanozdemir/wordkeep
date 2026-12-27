@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Wordkeep
+GenericName=Dictation
+Comment=Talk instead of typing
+Exec=wordkeep
+Icon=io.github.yigitcanozdemir.Wordkeep
+Categories=Utility;
+Keywords=dictation;voice;speech;transcribe;microphone;
+StartupNotify=true

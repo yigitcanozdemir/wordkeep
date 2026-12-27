@@ -1,0 +1,22 @@
+[Unit]
+Description=Wordkeep dictation (Voxtype)
+PartOf=graphical-session.target
+After=graphical-session.target pipewire.service pipewire-pulse.service
+Wants=ydotool.service
+StartLimitIntervalSec=0
+# Nothing to do before the first start wrote the settings. A Voxtype set up by hand has its own service.
+ConditionPathExists=%h/.config/voxtype/config.toml
+ConditionPathExists=!%h/.config/systemd/user/voxtype.service
+
+[Service]
+ExecStart=/usr/lib/wordkeep/engine/voxtype -q daemon
+ExecStartPost=-/bin/sh -c '/usr/lib/wordkeep/cleanup/cleanup.py --warm &'
+Restart=on-failure
+RestartSec=3
+RuntimeDirectory=voxtype
+RuntimeDirectoryMode=0700
+UMask=0077
+Environment=DISABLE_RTKIT=1
+
+[Install]
+WantedBy=graphical-session.target

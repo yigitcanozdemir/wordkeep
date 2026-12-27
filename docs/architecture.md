@@ -29,6 +29,8 @@ If anything in the clean-up fails, what you said goes on unchanged.
 | `app/draw.py`, `app/logos.py` | Icons, company logos, the graphics card, tabs, the live voice line, the strip of a day |
 | `overlay/` | The bar over other apps. A GNOME Shell extension, because GNOME gives ordinary windows no way to stay on top without being managed like a window |
 | `cleanup/cleanup.py` | Voxtype runs it on every dictation: text in, text out |
+| `app/start.py` | The first start on a new computer. It adds what is missing and overwrites nothing |
+| `packaging/` | The Ubuntu and Debian package: the app, the clean-up, the bar, the font and a tested Voxtype, all in `/usr/lib/wordkeep` and the system's usual places |
 | `scripts/` | `check.sh` runs every check, `shots.sh` takes pictures in a hidden desktop, `engine.py` tests a Voxtype version, `logo.py` draws the logo and the picture in the README |
 
 ## Voxtype is the engine, unchanged
@@ -36,6 +38,12 @@ If anything in the clean-up fails, what you said goes on unchanged.
 Wordkeep uses released versions of Voxtype through its commands, settings and files. It carries no changes of its own to Voxtype. An engine bug is reported or fixed there. This keeps Wordkeep small, and lets another engine take its place one day.
 
 A new Voxtype version is supported after it has been tested with Wordkeep. Today that is 1.4.3.
+
+## Installed from the package
+
+The engine is in `/usr/lib/wordkeep/engine` and runs as `wordkeep-engine.service`. Its files are pinned by checksum in `packaging/engine.sha256`. Someone who already has a `voxtype.service` keeps it: the app then uses that one, because two engines would fight over the settings and the microphone.
+
+Pasting means pressing Ctrl+V for the person, and Linux guards that. A udev rule lets whoever is logged in at the screen do it, so nobody has to join the `input` group. The price: any program that person runs could press keys too.
 
 ## Switching models
 

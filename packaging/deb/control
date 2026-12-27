@@ -1,0 +1,14 @@
+Package: wordkeep
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Yiğit Can Özdemir <78842269+yigitcanozdemir@users.noreply.github.com>
+Installed-Size: @SIZE@
+Section: utils
+Priority: optional
+Homepage: https://github.com/yigitcanozdemir/wordkeep
+Depends: python3 (>= 3.12), python3-gi, gir1.2-gtk-4.0 (>= 4.16), gir1.2-adw-1 (>= 1.7), ydotool (>= 1.0), wl-clipboard, xclip, pulseaudio-utils, libasound2t64 | libasound2, libvulkan1, libstdc++6, libc6 (>= 2.39), wamerican | wordlist
+Recommends: gnome-shell (>= 50), mesa-vulkan-drivers
+Description: Dictation that keeps your words
+ Press a shortcut, talk, and your words land where your cursor is. Wordkeep
+ drops "um" and fixes the names you use, and never rewords you. Speech is
+ recognised on this computer by the Voxtype engine, which is included.

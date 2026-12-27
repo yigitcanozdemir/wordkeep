@@ -1,0 +1,2 @@
+# Pasting means pressing Ctrl+V for the person. Only whoever is logged in at the screen may do that.
+KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"

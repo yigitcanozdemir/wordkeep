@@ -1,0 +1,8 @@
+# Engine files from https://github.com/peteonrails/voxtype/releases/tag/v1.4.3, as its SHA256SUMS.txt lists them.
+122004319b2bfc7256a1257d76f0ecd748aca4971245a18add8d90175669ceb2  voxtype-1.4.3-linux-x86_64-vulkan
+4ba40ef872ed91c5afc45edcc4bd3840a0bcd6cb8d14de85befc65edfe3ff435  voxtype-1.4.3-linux-x86_64-vulkan.gguf-worker
+f256ad5512beb752a876bf5e52166efb81e75e5fdfc05d057a86bdd0aaba42a1  voxtype-1.4.3-linux-x86_64-avx2
+7e774e5dfabef3d8b423c3a7735f41600f72bc0bdf4de8b44ff3805ed366f5d9  voxtype-1.4.3-linux-x86_64-avx2.gguf-worker
+63d28e229a2c17aaafda01f3bb2ee5347cff05fe078c312dbb1f4a393ae5b606  voxtype-1.4.3-linux-x86_64-baseline
+a188aa454b90e3e013aa2b2a5cbd6abd86dc25a32fe9c1cd587ea5f46b32932f  voxtype-1.4.3-linux-x86_64-baseline.gguf-worker
+52d231be1df0eb871e616b4c04b34a3a46afb1841eb978b236077962a0c2d471  voxtype-1.4.3-linux-x86_64-audio-bridge

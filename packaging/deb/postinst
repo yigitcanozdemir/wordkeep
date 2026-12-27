@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && [ -d /run/udev ]; then
+    # Pasting works right away, without a restart.
+    modprobe uinput 2>/dev/null || true
+    udevadm control --reload 2>/dev/null || true
+    udevadm trigger --name-match=uinput 2>/dev/null || true
+fi

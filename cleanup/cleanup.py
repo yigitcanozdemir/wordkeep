@@ -15,6 +15,8 @@ import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.realpath(__file__))
+if not os.path.exists(os.path.join(HERE, "terms.txt")):  # installed for everyone: the names are in the person's own folder
+    HERE = os.path.expanduser("~/.config/voxtype")
 URL = "http://127.0.0.1:11434/api/chat"
 FILLERS = {"um", "uh", "uhm", "umm", "erm", "er", "hmm", "mm", "ah", "eh"}
 # Said twice on purpose more often than by stutter ("I like it, it looks good").
