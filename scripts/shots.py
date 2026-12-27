@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 NAME, LOOK, SIZE, OUT = sys.argv[1:5]
+WORDS = os.environ.get("WORDS", "en")  # the language of the app in the pictures
 HOME, RUN = Path(os.environ["HOME"]), Path(os.environ["XDG_RUNTIME_DIR"])
 if "tmp" not in HOME.parts[1:2] and not str(HOME).startswith(os.environ.get("TMPDIR", "/tmp")):
     sys.exit("shots.py only runs in the temporary home that shots.sh makes")
@@ -27,11 +28,23 @@ NAMES = ["Claude Code = cloud code, clod code", "Postgres = post grass", "Hetzne
          "GitHub = git hub", "Next.js = next js", "Maya", "Figma", "TypeScript", "Docker", "Obsidian", "Blender"]
 
 
+SAID_TR = {
+    0: [("09:12", 14, "Haftalık toplantıyı perşembe ona alalım, rakamları ben getiririm.", None),
+        ("09:40", 38, "Hetzner yedeği dün gece yine yarım kalmış. Sanırım disk dolmuş, önce eski yedekleri silelim, sonra elle çalıştırırız.", ("Hetzner", "hetsnır")),
+        ("10:05", 9, "Postgres testleri bugün neden bu kadar yavaş, bir bakar mısın?", ("Postgres", "pos gres")),
+        ("10:31", 21, "Fotoğraflar için teşekkürler. En çok ikincisini sevdim, suyun üstündeki ışık çok çok güzel.", None)],
+    1: [("08:50", 52, "Benioku dosyasına yeni kısayol için kısa bir not ekle. Sade olsun, iki cümle yeter.", None),
+        ("17:45", 30, "Akşam yedi bana uyar. Gelirken ekmek alırım.", None)],
+    3: [("11:00", 300, "Sunum için ilk fikrim şu: önce sorunu anlat, sonra uygulamayı göster, rakamları sona bırak.", None)],
+}
+
+
 def demo():
     history, config = HOME / ".local/share/voxtype/history", HOME / ".config/voxtype"
     history.mkdir(parents=True)
     config.mkdir(parents=True)
     (config / "terms.txt").write_text("\n".join(NAMES) + "\n")
+    (config / "app.json").write_text(json.dumps({"words": WORDS}))
     (config / "config.toml").write_text('engine = "cohere"\n\n[cohere]\nmodel = "cohere-transcribe-2.0-Q8_0.gguf"\n\n[history]\nenabled = true\n')
     models = history.parent / "models"
     models.mkdir()
@@ -40,7 +53,7 @@ def demo():
     (RUN / "voxtype/accel.json").write_text('{"state": "gpu"}')
     today = dt.datetime.now().astimezone()
     n = 0
-    for ago, items in SAID.items():
+    for ago, items in (SAID_TR if WORDS == "tr" else SAID).items():
         day = today - dt.timedelta(days=ago)
         with open(history / f"{day:%Y-%m-%d}.jsonl", "w") as f:
             for at, seconds, text, fixed in items:

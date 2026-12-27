@@ -24,6 +24,7 @@ from pathlib import Path
 from gi.repository import GLib
 
 import store
+from words import tr
 
 MODELS = Path(store.HISTORY).parent / "models"
 KEYS = store.CONFIG.parent / "keys"
@@ -178,7 +179,7 @@ def _run(args, text=None, timeout=60):
         r = subprocess.run(args, input=text, capture_output=True, text=True, timeout=timeout)
         return r.returncode == 0, r.stdout, r.stderr
     except subprocess.TimeoutExpired:
-        return False, "", "It took too long"
+        return False, "", tr("It took too long")
     except OSError as e:
         return False, "", str(e)
 
@@ -188,18 +189,18 @@ def _reason(text):
     text = re.sub(r"\x1b\[[0-9;]*m", "", text)
     low = text.lower()
     if re.search(r"\b401\b|\b403\b|invalid.{0,12}key|authentication failed|rejected the api key", low):
-        return "The key was not accepted"
+        return tr("The key was not accepted")
     if re.search(r"\b402\b|quota|insufficient|billing", low):
-        return "The key works, but there is no credit left"
+        return tr("The key works, but there is no credit left")
     if "429" in low:
-        return "Too many requests. Try again in a minute"
+        return tr("Too many requests. Try again in a minute")
     if "missing or incomplete" in low:
-        return "The model is not complete. Download it again"
+        return tr("The model is not complete. Download it again")
     if re.search(r"\b404\b|model.{0,30}not (found|exist)", low):
-        return "That model or address was not found"
+        return tr("That model or address was not found")
     if re.search(r"resolve|connect|network|timed? ?out|took too long|dns", low):
-        return "It could not be reached"
-    lines = [x.strip() for x in text.splitlines() if "error" in x.lower()] or text.strip().splitlines() or ["It did not work"]
+        return tr("It could not be reached")
+    lines = [x.strip() for x in text.splitlines() if "error" in x.lower()] or text.strip().splitlines() or [tr("It did not work")]
     return lines[-1][:140]
 
 
@@ -235,13 +236,13 @@ def _apply(changes, test):
                 return False, _reason(err)
         after = copy.read_text(encoding="utf-8")
     if store.CONFIG.read_text(encoding="utf-8") != before:
-        return False, "The settings changed meanwhile. Please try again"
+        return False, tr("The settings changed meanwhile. Please try again")
     store.write(store.CONFIG, after)
     if _restart():
         return True, ""
     store.write(store.CONFIG, before)
     _restart()
-    return False, "The engine did not start with it, so nothing was changed"
+    return False, tr("The engine did not start with it, so nothing was changed")
 
 
 def _restart():
@@ -299,7 +300,7 @@ def safe_address(address):
 def use_online(o, key, model, address, done):
     """Saves the key if one was typed, tries the service, and switches. A new key that fails is not kept."""
     if o.id == "custom" and not safe_address(address):
-        done(False, "The address must start with https://, or be a computer in your own network")
+        done(False, tr("The address must start with https://, or be a computer in your own network"))
         return
 
     def work():
@@ -358,7 +359,7 @@ class Download:
 
         def end():
             Download.active.pop(self.m.name, None)
-            self.done(ok, "" if self.stopped else message or "The download stopped")
+            self.done(ok, "" if self.stopped else message or tr("The download stopped"))
         GLib.idle_add(lambda: end() and False)
 
     def tell(self):
@@ -416,7 +417,7 @@ def use_tidy_online(o, key, model, choose, done):
         except urllib.error.HTTPError as e:
             return False, _reason(f"{e.code} {e.read(2000).decode(errors='replace')}")
         except (OSError, ValueError, KeyError, IndexError):
-            return False, "It could not be reached"
+            return False, tr("It could not be reached")
         if key:
             ok, _out, err = _run([store.VOXTYPE, "keys", "set", o.id], key)
             if not ok:

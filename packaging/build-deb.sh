@@ -18,7 +18,7 @@ trap 'rm -rf "${root:?}"' EXIT
 chmod 755 "$root"
 lib=$root/usr/lib/wordkeep share=$root/usr/share id=io.github.yigitcanozdemir.Wordkeep
 put() { install -D -m "$1" "$2" "$3"; }
-for f in app/*.py app/*.css app/*.svg; do put 644 "$f" "$lib/$f"; done
+for f in app/*.py app/*.css app/*.svg app/words/*.json; do put 644 "$f" "$lib/$f"; done
 put 755 cleanup/cleanup.py "$lib/cleanup/cleanup.py"
 grep -v '^#' packaging/engine.sha256 | while read -r _sum file; do
     put 755 "$engine/$file" "$lib/engine/voxtype-${file#voxtype-*-linux-x86_64-}"

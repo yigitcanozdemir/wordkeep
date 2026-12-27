@@ -5,6 +5,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
 
 from draw import Icon  # noqa: E402
+from words import tr  # noqa: E402
 
 
 def label(text="", *classes, **props):
@@ -80,7 +81,7 @@ class Words(Gtk.Box):
         self.tags.remove_all()
         for w in self.words:
             text = label(w, "strong", ellipsize=Pango.EllipsizeMode.END)
-            self.tags.append(box(text, button("", lambda w=w: self.drop(w), "icon", icon="close", tip=f"Remove {w}"), gap=2, classes=("heardtag",)))
+            self.tags.append(box(text, button("", lambda w=w: self.drop(w), "icon", icon="close", tip=tr("Remove {word}", word=w)), gap=2, classes=("heardtag",)))
         self.tags.set_visible(bool(self.words))
 
     def drop(self, word):

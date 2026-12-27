@@ -42,6 +42,7 @@ scripts/engine.py         # a second Voxtype and a virtual microphone: everythin
 - PyGObject passes `None` as the event of `GtkEventControllerLegacy`. Use `controller.get_current_event()`.
 - Do not name a method like one GTK already has (`remove`, `show`, `focus`) on a widget subclass. It replaces theirs without a word.
 - Watch files with `store.watch()`. It still works when the system has no inotify watchers left.
+- Every text of ours in the interface goes through `tr()` and into each file in `app/words/`; the tests find what is missing. Never pass it something the person said.
 - No personal paths, keys or device names. Find programs with `shutil.which`.
 - Look, words and colours: [docs/brand.md](docs/brand.md). A new colour or kind of control is a design change, so ask first.
 

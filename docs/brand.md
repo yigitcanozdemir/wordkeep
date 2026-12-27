@@ -36,3 +36,7 @@ A drawing, a logo or an icon with a number comes before a sentence. An explanati
 ## Words
 
 Short, plain and about what the person gets. "Nothing heard", not "Transcription returned empty". Say what a setting does in one line.
+
+## Other languages
+
+Write what somebody who grew up with the language would say, not the English sentence in other words. The Turkish line is "Sen nasıl söylediysen öyle yazar." Turkish says "sen", and never glues a suffix to a name that is filled in, because "{name}'i" is wrong for half of them. English and Turkish READMEs change together.

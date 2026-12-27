@@ -19,7 +19,8 @@
   <a href="#try-it">Try it</a> &nbsp;·&nbsp;
   <a href="#how-it-keeps-your-words">How it works</a> &nbsp;·&nbsp;
   <a href="#what-comes-next">What comes next</a> &nbsp;·&nbsp;
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <a href="CONTRIBUTING.md">Contribute</a> &nbsp;·&nbsp;
+  <a href="README.tr.md">Türkçe</a>
 </p>
 
 <picture>
@@ -28,7 +29,7 @@
 </picture>
 
 > [!NOTE]
-> Wordkeep is young. It runs every day on Ubuntu 26.04 with GNOME 50, and there is no installer yet.
+> Wordkeep is young. It runs every day on Ubuntu 26.04 with GNOME 50. A package for Ubuntu and Debian is ready and tested, and the first release is on its way.
 
 ## Why Wordkeep
 
@@ -36,7 +37,8 @@ Good speech models are free now, but using them on Linux often means a terminal 
 
 - **Easy from the first minute.** One shortcut to start and stop. Your microphone, shortcut, models and names are all in one window, with no settings file to edit.
 - **Your sentences stay yours.** It drops "um" and stutters and fixes names. It never rewords you, and [code checks that](#how-it-keeps-your-words), not a promise in a prompt.
-- **It learns your names and your accent.** When it hears a name wrong, select the word and type the right one. It knows it from then on.
+- **It learns your names and your accent.** Read your names aloud once, and it knows how they sound in your voice. When it still hears one wrong, select the word and type the right one.
+- **Two languages, one shortcut.** Pick two, give each the model that knows it best, and swap with a second shortcut. The app itself speaks English and Turkish.
 - **You can see what it does.** A small bar shows that it is listening. The Models page shows what runs on your graphics card and how much memory it takes.
 - **It picks a model for your computer.** Change it with one click, or use an online service with your own key if your computer is slow.
 - **Nothing you say is lost.** Search, copy or delete any dictation. You choose how long they are kept.
@@ -117,19 +119,18 @@ gsettings set org.gnome.shell disable-user-extensions false
 
 After you log back in, switch on "Show the bar while I talk" in Settings.
 
-**4. Add the clean-up (optional).** It needs [Ollama](https://ollama.com) and about 4 GB of graphics memory.
+**4. Add the clean-up (optional)**
 
 ```sh
-ollama pull qwen3.5:4b
 cp cleanup/cleanup.py ~/.config/voxtype/ && chmod +x ~/.config/voxtype/cleanup.py
 touch ~/.config/voxtype/terms.txt
 ```
 
-Then switch on "Tidy what I say" in Settings.
+Then switch on "Tidy what I say" in Settings, and pick a model under Models, Tidying. Wordkeep downloads and runs it for you. Models from [Ollama](https://ollama.com) work too.
 
 ## What comes next
 
-Updates with one click, listening to a dictation again, and a first start that learns your names by hearing you say them. Then a package for Ubuntu. The whole list is in the [roadmap](docs/roadmap.md).
+The first release as a package, with updates. Then a better ear for English words inside other languages, and listening to a dictation again. The whole list is in the [roadmap](docs/roadmap.md).
 
 ### Where it runs
 

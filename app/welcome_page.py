@@ -7,6 +7,7 @@ import languages  # noqa: E402
 import models  # noqa: E402
 import start  # noqa: E402
 import store  # noqa: E402
+from words import order, tr  # noqa: E402
 from draw import Icon, Logo, Mark, Memory  # noqa: E402
 from parts import Words, box, button, empty, info, label  # noqa: E402
 
@@ -40,34 +41,34 @@ class WelcomePage(Gtk.Box):
     def basics(self):
         empty(self)
         self.append(box(Mark(64), margin_bottom=16))
-        self.append(label("Talk instead of typing", "h1", wrap=True))
+        self.append(label(tr("Talk instead of typing"), "h1", wrap=True))
         rows = box(vertical=True, margin_top=22)
-        keys = Gtk.Button(child=self.win.keycaps(), tooltip_text="Change the keys")
+        keys = Gtk.Button(child=self.win.keycaps(), tooltip_text=tr("Change the keys"))
         keys.connect("clicked", self.win.change_keys)
-        rows.append(self.row(Icon("keyboard", 22), "Press to talk, and again to stop", keys, first=True))
+        rows.append(self.row(Icon("keyboard", 22), tr("Press to talk, and again to stop"), keys, first=True))
         if self.taken:
-            rows.append(label(f"Ctrl and Space already belong to “{self.taken}”, so choose other keys.", "sub", "small", wrap=True, margin_bottom=12))
-        names = sorted(((code, languages.name(code)) for code in languages.NAMES), key=lambda n: n[1])
+            rows.append(label(tr("Ctrl and Space already belong to “{used}”, so choose other keys.", used=self.taken), "sub", "small", wrap=True, margin_bottom=12))
+        names = sorted(((code, languages.name(code)) for code in languages.NAMES), key=lambda n: order(n[1]))
         speak = Gtk.DropDown.new_from_strings([n for _c, n in names])
         speak.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
         speak.set_enable_search(True)
         speak.set_selected([c for c, _n in names].index(self.code))
         speak.connect("notify::selected", lambda d, _p: self.speaks(names[d.get_selected()][0]) if d.get_selected() < len(names) else None)
-        rows.append(self.row(Icon("globe", 22), "I speak", speak, about="You can add a second language later, in Settings"))
+        rows.append(self.row(Icon("globe", 22), tr("I speak"), speak, about=tr("You can add a second language later, in Settings")))
         found, now = store.microphones(), store.microphone()
         if found:
             values = [None] + [v for v, _t in found]
-            choose = Gtk.DropDown.new_from_strings(["The usual one"] + [t for _v, t in found])
+            choose = Gtk.DropDown.new_from_strings([tr("The usual one")] + [t for _v, t in found])
             choose.set_selected(values.index(now) if now in values else 0)
             choose.connect("notify::selected", lambda d, _p: values[d.get_selected()] and store.set_microphone(values[d.get_selected()]))
-            rows.append(self.row(Icon("mic", 22), "Microphone", choose))
+            rows.append(self.row(Icon("mic", 22), tr("Microphone"), choose))
         else:
-            rows.append(self.row(Icon("mic", 22), "Microphone", label("None found", "sub")))
+            rows.append(self.row(Icon("mic", 22), tr("Microphone"), label(tr("None found"), "sub")))
         m = self.model
-        rows.append(self.row(Logo(m.logo, m.title, 22), m.title, label(models.size(m.size), "sub"), about="The speech model that fits this computer. It is downloaded once and works "
-                             "without the internet. You can change it later.") if m else self.row(Icon("chip", 22), "Speech model", Gtk.Spinner(spinning=True)))
+        rows.append(self.row(Logo(m.logo, m.title, 22), m.title, label(models.size(m.size), "sub"), about=tr("The speech model that fits this computer. It is downloaded once and works "
+                             "without the internet. You can change it later.")) if m else self.row(Icon("chip", 22), tr("Speech model"), Gtk.Spinner(spinning=True)))
         self.append(rows)
-        go = button("Set it up", self.fetch, "btn", "solid")
+        go = button(tr("Set it up"), self.fetch, "btn", "solid")
         go.set_sensitive(bool(m))
         self.append(box(go, margin_top=26))
         go.grab_focus()  # Enter is enough for whoever likes what they see
@@ -82,13 +83,13 @@ class WelcomePage(Gtk.Box):
         """Names while the model is on its way."""
         m = self.model
         empty(self)
-        self.append(label("Which names do you say often?", "h1", wrap=True))
-        self.append(label("People, products, places. Three are enough.", "lead", wrap=True, margin_top=10))
-        self.words = Words([], self.win.field("", "Type a name, then Enter", "A name you say often"), lambda: self.ready and self.finish())
+        self.append(label(tr("Which names do you say often?"), "h1", wrap=True))
+        self.append(label(tr("People, products, places. Three are enough."), "lead", wrap=True, margin_top=10))
+        self.words = Words([], self.win.field("", tr("Type a name, then Enter"), tr("A name you say often")), lambda: self.ready and self.finish())
         self.words.set_margin_top(20)
         self.append(self.words)
         self.status, self.line = label("", "sub", "small", hexpand=True, wrap=True), box()
-        self.next_button = button("Next", self.finish, "btn", "solid")
+        self.next_button = button(tr("Next"), self.finish, "btn", "solid")
         self.append(box(self.status, self.line, vertical=True, gap=8, margin_top=34))
         self.append(box(self.next_button, margin_top=22))
         self.words.field.grab_focus()
@@ -99,7 +100,7 @@ class WelcomePage(Gtk.Box):
             return
 
         def tell(part):
-            self.status.set_text(f"Getting {m.title}, {models.size(int(part * m.size))} of {models.size(m.size)}")
+            self.status.set_text(tr("Getting {model}, {have} of {all}", model=m.title, have=models.size(int(part * m.size)), all=models.size(m.size)))
             empty(self.line)
             self.line.append(Memory(((part, 1),), 1))
 
@@ -107,7 +108,7 @@ class WelcomePage(Gtk.Box):
             if ok:
                 self.switch_on()
             else:
-                self.failed(message or "The download stopped")
+                self.failed(message or tr("The download stopped"))
         tell(0)
         models.Download(m, done).listeners.append(tell)
 
@@ -119,20 +120,20 @@ class WelcomePage(Gtk.Box):
         def again():
             self.fetch()
             self.words.take(",".join(names))
-        self.line.append(button("Try again", again, "btn"))
+        self.line.append(button(tr("Try again"), again, "btn"))
 
     def switch_on(self):
         """The settings are written last, so a first start that was broken off begins again."""
         start.write_settings(self.model.engine, self.model.name, self.code)
-        self.status.set_text("Starting")
+        self.status.set_text(tr("Starting"))
         empty(self.line)
 
         def started(ok, message):
             if not ok:
-                self.failed(message.splitlines()[-1][:140] if message else "The engine did not start")
+                self.failed(message.splitlines()[-1][:140] if message else tr("The engine did not start"))
                 return
             start.show_bar()
-            self.status.set_text("Ready. The small bar that shows it is listening appears after you next log in.")
+            self.status.set_text(tr("Ready. The small bar that shows it is listening appears after you next log in."))
             self.ready = True
             self.next_button.set_sensitive(True)
         start.switch_on(started)
