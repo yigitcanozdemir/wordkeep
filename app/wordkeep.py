@@ -558,28 +558,37 @@ class Window(Adw.ApplicationWindow):
 
     def teach(self, parent, d, heard, name=""):
         heard_field, name_field = self.field(heard, "What it wrote", "It wrote"), self.field(name, "The right name", "Should be")
-        note = label("", "sub", "small", wrap=True, max_width_chars=36, visible=False)
+        what_field, what_label = self.field("", "a database, a colleague", "What it is"), label("", "sub", "small", margin_top=8)
+        note = label("", "sub", "small", wrap=True, max_width_chars=36)
+        ask = box(what_label, what_field, note, vertical=True, gap=5, visible=False)
         save = button("Save", lambda: do(), "btn", "solid", hexpand=True)
 
         def check(*_):
             h, n = heard_field.get_text().strip(), name_field.get_text().strip()
             save.set_sensitive(bool(h and n))
-            note.set_visible(store.everyday(h))
-            note.set_text(f"“{h}” is an everyday word. It would always become {n or 'this name'}. Select the word next to it too." if store.everyday(h) else "")
+            common = store.everyday(h)
+            ask.set_visible(common)
+            can_judge = models.tidy()["kind"] != "rules"
+            what_label.set_visible(can_judge)
+            what_field.set_visible(can_judge)
+            what_label.set_text(f"What is {n or 'it'}?")
+            note.set_text("" if not common else f"People also say “{h}” and mean just that. It changes only where the sentence fits." if can_judge and what_field.get_text().strip()
+                          else f"People also say “{h}” and mean just that. Without an answer it always becomes {n or 'this name'}." if can_judge
+                          else f"“{h}” is an everyday word. It would always become {n or 'this name'}. Select the word next to it too.")
 
         def do():
             h, n = heard_field.get_text().strip(), name_field.get_text().strip()
             if not (h and n):
                 return
-            first, _clean = store.teach(n, h)
+            first, _clean = store.teach(n, h, what_field.get_text() if what_field.get_visible() else "")
             p.popdown()
             if h in d.text:
                 store.run([store.VOXTYPE, "history", "correct", d.id, "--", d.text.replace(h, first)], lambda ok, out: self.reload())
             self.say(f"{first} learned")
-        form = box(label("It wrote", "sub", "small"), heard_field, label("Should be", "sub", "small", margin_top=8), name_field, note,
+        form = box(label("It wrote", "sub", "small"), heard_field, label("Should be", "sub", "small", margin_top=8), name_field, ask,
                    box(save, margin_top=12), vertical=True, gap=5, classes=("form",), width_request=320)
         p = self.pop(parent, form)
-        for f in (heard_field, name_field):
+        for f in (heard_field, name_field, what_field):
             f.connect("changed", check)
             f.connect("activate", lambda *_: do())
         check()
@@ -646,23 +655,25 @@ class Window(Adw.ApplicationWindow):
 
     def edit_name(self, parent, name):
         name_field, add_field = self.field(name, "Name", "Name"), self.field("", "Add one, then Enter", "Add a word it is heard as")
+        what, fit = store.about(name)
+        what_field = self.field(what, "a database, a colleague", "What it is")
 
         def save():
             new = name_field.get_text().strip()
             if new:
                 heard = words.all()
                 p.popdown()
-                store.save_name(new, heard, old=name)
+                store.save_name(new, heard, old=name, what=what_field.get_text())
                 self.names_changed()
 
         def remove():
-            heard = self.known[name]
+            heard, (was, fitted) = self.known[name], store.about(name)
             p.popdown()
             store.remove_name(name)
             self.names_changed()
-            self.say(f"{name} removed", undo=lambda: (store.save_name(name, heard), self.names_changed()))
+            self.say(f"{name} removed", undo=lambda: (store.save_name(name, heard, what=was, fit=fitted), self.names_changed()))
         words = Words(self.known[name], add_field, save)
-        form = box(label("Name", "sub", "small"), name_field, label("Heard as", "sub", "small", margin_top=8), words,
+        form = box(label("Name", "sub", "small"), name_field, *((label("What it is", "sub", "small", margin_top=8), what_field) if fit else ()), label("Heard as", "sub", "small", margin_top=8), words,
                    box(button("Save", save, "btn", "solid", hexpand=True), button("Remove", remove, "btn", "bad"), gap=8, margin_top=12),
                    vertical=True, gap=5, classes=("form",), width_request=340)
         p = self.pop(parent, form)

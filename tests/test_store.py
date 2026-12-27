@@ -55,6 +55,36 @@ class Microphone(unittest.TestCase):
         self.assertNotIn("bad", s.UNIT.read_text())
 
 
+
+class Meaning(unittest.TestCase):
+    def setUp(self):
+        s.TERMS.parent.mkdir(parents=True, exist_ok=True)
+        s.TERMS.write_text("# mine\nPostgres: a database = post gress, post grass?\nHetzner = hats nur\n")
+
+    def test_the_file_reads_as_plain_names(self):
+        self.assertEqual(s.names(), {"Postgres": ["post gress", "post grass"], "Hetzner": ["hats nur"]})
+        self.assertEqual(s.about("postgres"), ("a database", {"post grass"}))
+        self.assertEqual(s.about("Hetzner"), ("", set()))
+
+    def test_editing_keeps_what_was_said_about_it(self):
+        s.save_name("Postgres", ["post grass", "pose grass"])
+        self.assertIn("Postgres: a database = post grass?, pose grass\n", s.TERMS.read_text())
+        s.save_name("PostgreSQL", ["post grass"], old="Postgres")
+        self.assertIn("PostgreSQL: a database = post grass?\n", s.TERMS.read_text())
+        s.remove_name("PostgreSQL")
+        self.assertEqual(s.TERMS.read_text(), "# mine\nHetzner = hats nur\n")
+
+    @unittest.skipUnless(s.everyday("grass"), "needs /usr/share/dict/words")
+    def test_everyday_words_are_careful_only_with_a_meaning(self):
+        s.teach("Claude Code", "cloud code", "a coding assistant")
+        s.teach("Nginx", "engine")
+        s.teach("Hetzner", "hetsna", "a hosting company")
+        text = s.TERMS.read_text()
+        self.assertIn("Claude Code: a coding assistant = cloud code?\n", text)
+        self.assertIn("Nginx = engine\n", text)
+        self.assertIn("Hetzner: a hosting company = hats nur, hetsna\n", text)
+
+
 class Feedback(unittest.TestCase):
     def test_a_report_fills_the_form_and_keeps_the_person_out(self):
         address = s.issue("bug.yml", system="Ubuntu 26.04 & more", engine="")

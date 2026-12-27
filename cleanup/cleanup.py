@@ -35,33 +35,44 @@ Reply with the text only."""
 
 
 def load_terms():
-    terms, fixes = [], []
+    """The names, what always becomes one, and what may be one: [(heard, name, what the name is)].
+
+    A line of terms.txt is "Postgres: a database = post gress, post grass?". The question mark is for everyday
+    words, which become the name only where the sentence is about it.
+    """
+    terms, fixes, maybe = [], [], []
     with open(os.path.join(HERE, "terms.txt"), encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            name, _, heard = line.partition("=")
-            name = name.strip()
+            left, _, heard = line.partition("=")
+            name, _, about = left.strip().partition(": ")
             terms.append(name)
-            fixes += [(h.strip(), name) for h in heard.split(",") if h.strip()]
-    return terms, sorted(fixes, key=lambda x: -len(x[0]))
+            for h in (h.strip() for h in heard.split(",")):
+                if h.endswith("?"):
+                    maybe.append((h.rstrip("? "), name, about.strip()))
+                elif h:
+                    fixes.append((h, name))
+    longest = lambda x: -len(x[0])  # noqa: E731
+    return terms, sorted(fixes, key=longest), sorted(maybe, key=longest)
 
 
 def norm(word):
     return re.sub(r"[^\w]", "", word.lower().replace("’", "'"))
 
 
-def ordinary():
-    """Everyday English words, which never become a brand unless terms.txt says so."""
+def ordinary(names=False):
+    """Everyday English words, which never become a brand unless terms.txt says so. With first names and places on request."""
     try:
         with open("/usr/share/dict/words", encoding="utf-8") as f:
-            return {w.strip() for w in f if w[:1].islower()}
+            return {norm(w) if names else w.strip() for w in f if names or w[:1].islower()}
     except OSError:
         return set()
 
 
 ORDINARY = ordinary()
+KNOWN = ordinary(names=True)
 
 
 def squash(words):
@@ -82,10 +93,15 @@ CHOICE = choice()
 
 def ask(text, terms, timeout=8):
     """Any failure here is caught by the caller, which then keeps the person's own words."""
-    messages = [{"role": "system", "content": PROMPT.format(terms=", ".join(terms))}, {"role": "user", "content": text}]
-    headers = {"Content-Type": "application/json", "User-Agent": "Wordkeep"}
     if CHOICE.get("kind") == "rules":
         return drop_fillers(text)
+    messages = [{"role": "system", "content": PROMPT.format(terms=", ".join(terms))}, {"role": "user", "content": text}]
+    return chat(messages, len(text.split()) * 3 + 60, timeout)
+
+
+def chat(messages, most, timeout):
+    """The answer of the chosen model, at most so many tokens long."""
+    headers = {"Content-Type": "application/json", "User-Agent": "Wordkeep"}
     if CHOICE.get("kind") == "online":
         with open(os.path.join(HERE, "keys", os.path.basename(CHOICE["service"])), encoding="utf-8") as f:
             headers["Authorization"] = "Bearer " + f.read().strip()
@@ -93,7 +109,7 @@ def ask(text, terms, timeout=8):
     else:
         url, body = URL, {
             "model": CHOICE.get("model", "qwen3.5:4b"), "stream": False, "think": False, "keep_alive": -1,
-            "options": {"temperature": 0, "num_ctx": 4096, "num_predict": len(text.split()) * 3 + 60}, "messages": messages,
+            "options": {"temperature": 0, "num_ctx": 4096, "num_predict": most}, "messages": messages,
         }
     req = urllib.request.Request(url, json.dumps(body).encode(), headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -107,11 +123,14 @@ def drop_fillers(text):
     return text[:1].upper() + text[1:]
 
 
-def is_term(new, old, names):
-    """True when `new` is a listed name (nothing more) that sounds like what was heard."""
+def is_term(new, old, names, leave=()):
+    """True when `new` is a listed name (nothing more) that sounds like what was heard.
+    `leave` holds everyday words the meaning check already decided about."""
     a, b = squash(new), squash(old)
     if a == b:
         return True
+    if b in leave:
+        return False
     if a not in names or len(b) < 3:
         return False
     if any(len(n) >= 4 and n in b for n in names):
@@ -136,7 +155,7 @@ def droppable(words, before, after):
     return rest == [norm(w) for w in after[:k]] or rest == [norm(w) for w in before[-k:]]
 
 
-def merge(said, tidy, names):
+def merge(said, tidy, names, leave=()):
     a, b = said.split(), tidy.split()
     out = []
     match = difflib.SequenceMatcher(None, [norm(w) for w in a], [norm(w) for w in b], autojunk=False)
@@ -147,31 +166,113 @@ def merge(said, tidy, names):
         elif op == "delete":
             out += [] if droppable(old, a[:i1], a[i2:]) else old
         elif op == "replace":
-            out += new if is_term(new, old, names) else old
+            out += new if is_term(new, old, names, leave) else old
         # "insert": words nobody said are left out
     return " ".join(out)
 
 
+# A pause puts a comma or full stop inside a name: "Cloud, Duet."
+PAUSE = r"[\s,.\-]+"
+
+
 def apply_fixes(text, fixes):
     for heard, name in fixes:
-        # A pause puts a comma or full stop inside a name: "Cloud, Duet."
-        phrase = r"[\s,.\-]+".join(re.escape(w) for w in heard.split())
+        phrase = PAUSE.join(re.escape(w) for w in heard.split())
         text = re.sub(rf"(?<!\w){phrase}(?!\w)", lambda _: name, text, flags=re.I)
     return text
 
 
+SOUNDS = (("sch", "S"), ("tch", "C"), ("tz", "ts"), ("sh", "S"), ("ch", "C"), ("ph", "f"), ("ck", "k"), ("qu", "kw"), ("x", "ks"),
+          ("dge", "j"), ("wh", "w"), ("kn", "n"), ("ce", "se"), ("ci", "si"), ("cy", "si"), ("c", "k"), ("z", "s"), ("v", "f"),
+          ("w", "f"), ("d", "t"), ("b", "p"), ("g", "k"))
+
+
+def sound(word):
+    """Roughly how it sounds: sounds that accents swap are one letter, and vowels count only at the start."""
+    w = re.sub(r"[^a-z]", "", word.lower())
+    for a, b in SOUNDS:
+        w = w.replace(a, b)
+    w = re.sub(r"[eiou]", "a", w[:1]) + re.sub(r"[aeiouyh]", "", w[1:])
+    return re.sub(r"(.)\1+", r"\1", w)
+
+
+BRITISH = (("our", "or"), ("ise", "ize"), ("isa", "iza"), ("isi", "izi"), ("yse", "yze"), ("tre", "ter"), ("ogue", "og"), ("ence", "ense"), ("ll", "l"))
+
+
+def known(word):
+    """In the word list, which is American: "harbour" and "organised" count too."""
+    return word in KNOWN or any(a in word and word.replace(a, b) in KNOWN for a, b in BRITISH)
+
+
 def near_misses(text, terms):
-    """A word that is not English and is almost a listed name becomes it: Grogbot, Hetzna."""
-    names = {norm(t): t for t in terms if " " not in t and len(norm(t)) >= 5}
+    """Up to three words that sound like a listed name become it, when one of them is no known word: Hetzna, "visual studeo"."""
+    names = [(t, squash(t.split()), sound(t)) for t in terms if len(squash(t.split())) >= 5]
+    ratio = lambda a, b: difflib.SequenceMatcher(None, a, b).ratio()  # noqa: E731
+    words = text.split()
+    out, i = [], 0
+    while i < len(words):
+        best = (0, "", 1)
+        for n in (1, 2, 3):
+            part = words[i:i + n]
+            plain = [norm(w) for w in part]
+            heard = "".join(plain)
+            if len(part) < n or not KNOWN or len(heard) < 5 or all(known(w) for w in plain):
+                continue
+            if any(w[-1:] in ".!?,;:" for w in part[:-1]) or re.search(r"[/@_\d]|\w[.-]\w", " ".join(part)):
+                continue  # not across a pause, and never in a path, an address, a number or a word with a hyphen
+            if any(spelt in heard or heard in spelt for _t, spelt, _s in names):
+                continue  # already a listed name, or built on one: Grokbot, Dockerfile
+            for name, spelt, sounds in names:
+                same, close = ratio(spelt, heard), ratio(sounds, sound(heard))
+                fits = close >= .8 and sound(heard)[:1] == sounds[:1] and len(sounds) >= 3 and (same + close) / 2 >= .75
+                if (fits or n == 1 and same >= .8) and same + close > best[0]:
+                    best = (same + close, name, n)
+        if best[1]:
+            first, last = words[i], words[i + best[2] - 1]
+            out.append(re.match(r"\W*", first).group() + best[1] + re.search(r"(?:['’]s)?\W*$", last).group())
+        else:
+            out.append(words[i])
+        i += best[2]
+    return " ".join(out)
 
-    def fix(m):
-        w = norm(m.group())
-        if len(w) < 5 or not ORDINARY or w in ORDINARY or any(n in w or w in n for n in names):
-            return m.group()
-        best = max(names, key=lambda n: difflib.SequenceMatcher(None, n, w).ratio(), default="")
-        return names[best] if difflib.SequenceMatcher(None, best, w).ratio() >= 0.8 else m.group()
 
-    return re.sub(r"[A-Za-z]+", fix, text)
+SENSE = (
+    'A speech recogniser may have misheard a name. Heard: "{heard}". It could be the name "{name}" ({about}). Sentence: "{said}"\n'
+    "Does the speaker mean the name {name} here, or the ordinary words? Answer only NAME or WORDS.",
+    "{name} is {about}. Which sentence would a person really say?\n1. {said}\n2. {named}\nAnswer only 1 or 2.",
+    "{name} is {about}. Which sentence would a person really say?\n1. {named}\n2. {said}\nAnswer only 1 or 2.")
+
+
+def makes_sense(heard, name, about, said, named, until):
+    """True only when the model picks the name all three times. It answers questions here and never writes a word."""
+    for question, yes in zip(SENSE, ("NAME", "2", "1")):
+        left = until - time.monotonic()
+        if left < .2:
+            return False
+        asked = question.format(heard=heard, name=name, about=about, said=said, named=named)
+        if not chat([{"role": "user", "content": asked}], 4, min(3, left)).upper().startswith(yes):
+            return False
+    return True
+
+
+def where_it_fits(text, maybe, until):
+    """Everyday words that may be a name become it only in a sentence about it. Any doubt or failure keeps the words."""
+    if not maybe or CHOICE.get("kind") == "rules":
+        return text
+    parts = re.split(r"(?<=[.!?])(\s+)", text)
+    for i in range(0, len(parts), 2):
+        for heard, name, about in maybe:
+            if not about:
+                continue
+            phrase = rf"(?<!\w){PAUSE.join(re.escape(w) for w in heard.split())}(?!\w)"
+            named = re.sub(phrase, lambda _: name, parts[i], flags=re.I)
+            try:
+                if named != parts[i] and makes_sense(heard, name, about, parts[i], named, until):
+                    parts[i] = named
+            except Exception as e:
+                print(f"meaning check skipped: {type(e).__name__}", file=sys.stderr)
+                return "".join(parts)
+    return "".join(parts)
 
 
 def unstutter(text):
@@ -198,15 +299,16 @@ def main():
         return
     said = sys.stdin.read().strip()
     try:
-        terms, fixes = load_terms()
+        terms, fixes, maybe = load_terms()
         text = near_misses(apply_fixes(unstutter(said), fixes), terms)
-        names = {squash(t.split()) for t in terms}
+        text = where_it_fits(text, maybe, time.monotonic() + 3)
+        names, leave = {squash(t.split()) for t in terms}, {squash(h.split()) for h, _name, _about in maybe}
         done = []
         deadline = time.monotonic() + 15
         for part in chunks(text):
             try:
                 left = deadline - time.monotonic()
-                done.append(merge(part, ask(part, terms, timeout=min(8, left)), names) if left > 0.5 else part)
+                done.append(merge(part, ask(part, terms, timeout=min(8, left)), names, leave) if left > 0.5 else part)
             except Exception as e:  # keep the words, whatever went wrong
                 print(f"clean-up skipped: {e}", file=sys.stderr)
                 done.append(part)

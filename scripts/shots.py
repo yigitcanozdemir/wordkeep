@@ -94,6 +94,10 @@ def window():
     def name_form():
         app.win.edit_name(app.win.word_buttons["Hetzner"], "Hetzner")
 
+    def teach_form():
+        app.win.popover.popdown()
+        app.win.teach(app.win.word_buttons["Postgres"], app.win.all[0], "post grass", "Postgres")
+
     def key_form():
         import models
         app.win.models_page.online_form(app.win.models_page.tabs, models.ONLINE[0])
@@ -101,7 +105,7 @@ def window():
         app.win.popover and app.win.popover.popdown()
         tabs.choose(key)
     pages, sets = app_models, app_settings
-    steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("name", name_form), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
+    steps = [("history", lambda: app.win.look(LOOK)), ("names", lambda: app.win.go("names")), ("name", name_form), ("teach", teach_form), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
              ("models-online", lambda: tab(pages(), "online")), ("key", key_form), ("models-tidy", lambda: tab(pages(), "tidy")),
              ("settings", lambda: app.win.go("settings")), ("settings-writing", lambda: tab(sets(), "Writing")),
              ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("listening", live)]

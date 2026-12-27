@@ -8,5 +8,7 @@
 - Ten online services with your own key, for speech, and four of them for the clean-up
 - Misheard words as tags, with no commas to type
 - Report a problem or share an idea from Settings
+- Unusual words are compared with your names by sound, not by spelling
+- Everyday words can become a name only in sentences about it
 - A hamster
 - Clean-up that drops stutters and fixes names without rewording
