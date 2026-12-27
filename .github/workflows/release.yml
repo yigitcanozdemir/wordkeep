@@ -1,5 +1,5 @@
-# A tag such as v0.1.0 builds the package, tries it on clean systems and prepares a draft. A person reads the draft and publishes it.
-# Started by hand, it does everything except the draft.
+# A tag such as v0.1.0 builds the package and tries it on clean systems. It may only read the repository, so it publishes nothing:
+# packaging/draft-release.sh, run by the maintainer, turns the result into a draft.
 name: release
 on:
   push:
@@ -42,32 +42,3 @@ jobs:
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
-  draft:
-    needs: build
-    if: github.ref_type == 'tag'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write # the draft
-      id-token: write # the proof of where it was built
-      attestations: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: package
-          path: dist
-      - run: cd dist && sha256sum -c SHA256SUMS
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        if: ${{ !github.event.repository.private }}
-        with:
-          subject-path: dist/wordkeep_*_amd64.deb
-      - name: Prepare the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          packaging/release-notes.sh "$TAG" > "$RUNNER_TEMP/notes.md"
-          gh release create "$TAG" dist/* --draft --verify-tag --title "Wordkeep ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
