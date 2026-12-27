@@ -20,7 +20,7 @@ FOLDER = HOME / ".local/share/wordkeep-recordings"
 HISTORY = HOME / ".local/share/voxtype/history"
 SETTINGS = HOME / ".config/voxtype"
 TROUBLE = SETTINGS / "recording-trouble"  # there while the last one could not be kept. Settings says so
-DAYS, MOST = 7, 500 * 10**6  # at 11 KB a second, about 13 hours
+DAYS, MOST = 7, 500 * 10**6  # at 33 KB a second, about 4 hours
 
 
 def settings():
@@ -143,8 +143,9 @@ def record(start):
     FOLDER.mkdir(parents=True, exist_ok=True, mode=0o700)
     part = FOLDER / f".{int(start * 1000)}.part"
     try:
+        # 48 kHz is for the ear: a model needs only 16, but then a voice sounds like a phone call.
         # An hour is the longest dictation there is. Without the latency it hands over the sound in big pieces, and the last one is lost.
-        sound = subprocess.Popen(["timeout", "3700", "parecord", "--latency-msec=30", "--channels=1", "--rate=16000", "--format=s16le", "--file-format=flac", str(part)],
+        sound = subprocess.Popen(["timeout", "3700", "parecord", "--latency-msec=30", "--channels=1", "--rate=48000", "--format=s16le", "--file-format=flac", str(part)],
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             talk(start, lambda: sound.poll() is None)
