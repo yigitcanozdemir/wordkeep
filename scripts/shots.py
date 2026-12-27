@@ -45,7 +45,7 @@ def demo():
     config.mkdir(parents=True)
     (config / "terms.txt").write_text("\n".join(NAMES) + "\n")
     (config / "app.json").write_text(json.dumps({"words": WORDS}))
-    (config / "config.toml").write_text('engine = "cohere"\n\n[cohere]\nmodel = "cohere-transcribe-2.0-Q8_0.gguf"\n\n[history]\nenabled = true\n')
+    (config / "config.toml").write_text('engine = "cohere"\n\n[cohere]\nmodel = "cohere-transcribe-2.0-Q8_0.gguf"\n\n[history]\nenabled = true\n\n[vad]\nenabled = true\n')
     models = history.parent / "models"
     models.mkdir()
     for name in ("cohere-transcribe-2.0-Q8_0.gguf", "ggml-small.en.bin"):

@@ -289,8 +289,9 @@ def notice_silence(done):
         with _one:
             c = store.config()
             now = c.get("vad")
-            ours = now is not None and Path(now.get("model") or "").name == DETECTOR.name
-            if not c or (now is not None and not ours) or (ours and now["model"] == str(DETECTOR)) or store.state() in ("off", "stopped"):
+            model = Path((now or {}).get("model") or "")
+            ours = model.name == DETECTOR.name and not model.exists()  # the app was there before
+            if not c or (now is not None and not ours) or not _idle() or store.state() in ("off", "stopped"):
                 return True, ""  # a dictation that is switched off is not switched on for this
             quiet = [] if "on_no_speech" in c.get("output", {}).get("notification", {}) else [("output.notification.on_no_speech", "false")]
             return _applied([("vad.enabled", "true"), ("vad.backend", "whisper"), ("vad.model", str(DETECTOR)), *quiet][2 * ours:], False)

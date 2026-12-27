@@ -263,8 +263,11 @@ def tests(home, run, wav, address):
             with mock.patch.object(models, "background", lambda work, then: then(*work())):
                 models.notice_silence(lambda *a: done.append(a))
             ok = done[0][0] and store.config()["vad"]["model"] == str(models.DETECTOR)
-            short = [dictate(None, s)[1] for s in (.3, .3, .8, 1.5)]
-            check("writes nothing when nobody spoke", ok and not any(short), str(short))
+            history = home / ".local/share/voxtype/history"
+            before = sum(f.read_text().count('"no_speech"') for f in history.glob("*.jsonl"))
+            short = [dictate(None, s)[:2] for s in (.3, .3, .8, 1.5)]
+            heard = sum(f.read_text().count('"no_speech"') for f in history.glob("*.jsonl")) - before
+            check("writes nothing when nobody spoke", ok and short == [("recording", "")] * 4 and heard == 4, f"{heard} of 4 recordings had no speech")
             (side / "second").mkdir()
             t = time.monotonic()
             ok, why = place.move(side / "second", lambda _part: None)
