@@ -25,4 +25,5 @@ The package carries the tested Voxtype in its own folder, so it never clashes wi
 
 - Inside a package, the system updates Wordkeep and the engine together. The app only says that an update is there.
 - A release is built by GitHub Actions from a tag, after `check.sh`. The workflow may only read, so the maintainer makes the draft with `packaging/draft-release.sh` and publishes it. `engine.py` runs on a computer with a model before the tag.
-- We need a signing key, kept outside the repository.
+- The package source is the newest stable release itself: `releases/latest/download` on GitHub always leads there, and the release carries the signed list (`packaging/apt-index.sh`). No second place to keep, and no early version ever arrives by itself. The package brings the source from the first stable version on, because before that the address is empty.
+- We need a signing key, kept outside the repository and outside GitHub. `packaging/wordkeep.asc` is its public half, and the maintainer's computer signs while making the draft. If the key is lost, people must install once by hand; if it is stolen, somebody could send them a false update. So it has a password and a copy in a safe place.

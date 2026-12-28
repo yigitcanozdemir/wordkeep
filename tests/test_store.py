@@ -14,6 +14,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import store as s  # noqa: E402
 
 
+class Updates(unittest.TestCase):
+    def said(self, installed, candidate):
+        return f"wordkeep:\n  Installed: {installed}\n  Candidate: {candidate}\n  Version table:\n *** {installed} 100\n        100 /var/lib/dpkg/status"
+
+    def test_only_a_version_the_system_offers_is_an_update(self):
+        self.assertEqual(s.newer(self.said("0.1.0~beta.1", "0.1.0")), "0.1.0")
+        self.assertEqual(s.newer(self.said("0.1.0", "0.2.0~beta.1")), "0.2.0-beta.1")
+        for nothing in (self.said("0.1.0", "0.1.0"), self.said("(none)", "0.1.0"), self.said("0.1.0", "(none)"), "", "N: Unable to locate package"):
+            with self.subTest(nothing):
+                self.assertIsNone(s.newer(nothing))
+
+    def test_run_from_the_source_there_is_nothing_to_update(self):
+        seen = []
+        with mock.patch.object(s, "run") as run:
+            s.update(seen.append)
+        run.assert_not_called()
+        self.assertEqual(seen, [None])
+
+
 class Names(unittest.TestCase):
     def setUp(self):
         s.TERMS.parent.mkdir(parents=True, exist_ok=True)

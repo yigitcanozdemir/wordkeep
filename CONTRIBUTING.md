@@ -73,7 +73,7 @@ For the maintainer. Numbers follow [Semantic Versioning](https://semver.org). A 
 1. In a branch: `packaging/new-version.sh 0.2.0-beta.1`. It writes the number and date everywhere. Merge it like any change.
 2. On a computer with a model: `scripts/engine.py`, if anything that talks to Voxtype changed.
 3. On `main`: `git tag -a v0.2.0-beta.1 -m "Wordkeep 0.2.0-beta.1" && git push origin v0.2.0-beta.1`. GitHub builds the package, and installs it on clean systems.
-4. `packaging/draft-release.sh v0.2.0-beta.1` makes a draft from that package. Read it on GitHub, then publish it. From then on GitHub locks the files and the tag, and signs them.
+4. `packaging/draft-release.sh v0.2.0-beta.1` makes a draft from that package. For a stable version it also signs the list that installed apps update from, so it asks for the password of the signing key. Read it on GitHub, then publish it. From then on GitHub locks the files and the tag, and signs them.
 5. When people have used the early version without trouble, do the same with `0.2.0`. The script puts the notes of its early versions together, so read them once.
 
 **An urgent fix** is a normal pull request and then the next small number, such as `0.2.1`. If `main` already holds unfinished work for the next version, make a branch `release/0.2` from the tag `v0.2.0`, merge the fix there, tag it there, and bring the fix to `main` too.

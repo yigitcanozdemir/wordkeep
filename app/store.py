@@ -93,6 +93,29 @@ def plain(word, code=None):
     return "".join(x for x in unicodedata.normalize("NFC", lower(word, code)) if x == "_" or x.isalnum() or unicodedata.category(x)[0] == "M")
 
 
+def newer(policy):
+    """The version the system would update us to, from what apt-cache policy prints. None when there is none."""
+    said = dict(re.findall(r"^  (Installed|Candidate): (\S+)$", policy, re.M))
+    there, offered = said.get("Installed"), said.get("Candidate")
+    return offered.replace("~", "-") if there and offered and "(none)" not in (there, offered) and there != offered else None
+
+
+def update(done):
+    """Is a newer Wordkeep waiting? Only reads what the system already knows, so nothing goes online. done(version or None)."""
+    if not INSTALLED or not shutil.which("apt-cache"):
+        done(None)
+        return
+    run(["env", "LC_ALL=C", "apt-cache", "policy", "wordkeep"], lambda ok, out: done(newer(out) if ok else None))
+
+
+def updater():
+    """The system's own updates window, as a command. None when there is none we know."""
+    for args in (["update-manager"], ["gnome-software", "--mode=updates"]):
+        if shutil.which(args[0]):
+            return args
+    return None
+
+
 def watch(path, act):
     """Calls act() when path changes. Looks once a second when the system has no file watcher left."""
     try:
