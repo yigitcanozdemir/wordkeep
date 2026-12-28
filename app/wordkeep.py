@@ -17,6 +17,7 @@ import keep  # noqa: E402
 import store  # noqa: E402
 import tidy  # noqa: E402
 import models  # noqa: E402
+import guess  # noqa: E402
 import learn  # noqa: E402
 import start  # noqa: E402
 from draw import DayStrip, Icon, Logo, Mark, Tabs, Voice  # noqa: E402
@@ -203,6 +204,7 @@ class Entry(Gtk.Box):
             self.text.add_css_class("sub")
         if d.copied_only and d.text:
             body.append(label(tr("Copied, not pasted"), "sub", "small"))
+        self.body = body
         self.append(body)
         tools = box(classes=("tools",), valign=Gtk.Align.START)
         self.teach_button = button("", self.teach, icon="teach", tip=tr("Teach a name"))
@@ -238,6 +240,13 @@ class Entry(Gtk.Box):
     def teach(self, name="", heard=None):
         self.win.teach(self.teach_button, self.d, heard if heard is not None else self.selected(), name)
 
+    def offer(self, heard, name):
+        """A quiet question under the words. Nothing changes until they answer."""
+        ask = label("", "sub", ellipsize=Pango.EllipsizeMode.END)
+        ask.set_markup(esc(tr("“{heard}”: did you mean {name}?", heard=heard, name="§§")).replace("§§", f"<b>{esc(name)}</b>"))
+        self.body.append(box(ask, button(tr("Yes"), lambda: self.win.answer(self.d, heard, name, True), "btn"),
+                             button(tr("No"), lambda: self.win.answer(self.d, heard, name, False), "btn"), gap=8, margin_top=4))
+
     def open_name(self, _label, uri):
         self.win.go("names")
         self.win.find_name(uri.removeprefix("name:"))
@@ -250,7 +259,8 @@ class Window(Adw.ApplicationWindow):
         self.add_css_class("vx")
         self.popover, self.day, self.shown, self.gone, self.query = None, None, PAGE, {}, ""
         self.all, self.known, self.mics = [], store.names(), []
-        self.closed, self.ready, self.looked = False, None, 0
+        self.closed, self.ready, self.looked = False, None, time.monotonic()
+        self.asked, self.offers = None, (None, {})
         self.sounds = {f.name for f in keep.FOLDER.glob("*.flac")}
         self.packed = False  # days older than a week are read a moment later
         self.nav = {}
@@ -298,6 +308,7 @@ class Window(Adw.ApplicationWindow):
             self.reload()
         models.background(lambda: (store.dictations(), (True, ""))[1], unpacked)
         self.go(page)
+        store.update(self.update_seen)
         self.connect("notify::is-active", self.look_for_update)
         if start.needed():
             self.welcome(True)
@@ -629,7 +640,7 @@ class Window(Adw.ApplicationWindow):
         pool = here if self.day else self.all
         self.found = [d for d in pool if self.query in d.text.lower()] if self.query else pool
         empty(self.list)
-        last = None
+        last, rows = None, {}
         for d in self.found[:self.shown]:
             first = d.day != last
             if first and not self.day:
@@ -637,10 +648,49 @@ class Window(Adw.ApplicationWindow):
             elif first:
                 self.list.append(box(height_request=14))
             last = d.day
-            self.list.append(Entry(self, d, first))
+            rows[d.id] = Entry(self, d, first)
+            self.list.append(rows[d.id])
         if self.query and not self.found:
             self.list.append(label(tr("You haven’t said “{text}”.", text=self.search.get_text().strip()), "sub", margin_top=28))
         self.mark_nav()
+        self.look_for_names(rows)
+
+    def look_for_names(self, rows):
+        """Under what was said today and yesterday: a word that may be one of their names. Older ones are history."""
+        since = dt.date.today() - dt.timedelta(days=1)
+        said = [(d.id, d.text) for d in self.all if d.day >= since and d.text and d.language in (None, "", "en", "auto")]
+        if store.language() != "en" or not said or not self.known:
+            return
+        self.asked = asked = (tuple(said), str(self.known), tuple(sorted(store.refused())))
+        known, no = dict(self.known), store.refused()
+
+        def show(found):
+            if self.asked is not asked:
+                return  # History was drawn again meanwhile
+            self.offers = (asked, found)
+            for key, (heard, name) in found.items():
+                if key in rows:
+                    rows[key].offer(heard, name)
+        if self.offers[0] == asked:
+            show(self.offers[1])
+            return
+        found = {}
+        models.background(lambda: (found.update(guess.offers(said, known, no)), (True, ""))[1], lambda *_: show(found))
+
+    def answer(self, d, heard, name, yes):
+        if not yes:
+            store.refuse(heard, name)
+            self.fill_history(only_list=True)
+            return
+        learned = store.accept(heard, name)
+
+        def told(ok):
+            if not ok:
+                self.say(tr("The dictation in History could not be corrected"))
+                return
+            self.reload()
+            self.say(tr("{name} learned", name=name) if learned else tr("Corrected here"))
+        store.correct(d, store.corrected(d.text, heard, name), told)
 
     def summary(self, here):
         """How many, the longest, and the names it misheard and fixed."""

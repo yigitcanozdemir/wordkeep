@@ -256,7 +256,8 @@ def forget(d, done):
 
 def corrected(text, heard, name):
     """The text with the name where these words stand on their own."""
-    return re.sub(rf"(?<!\w){re.escape(heard)}(?!\w)", lambda _m: name, text)
+    words = r"\s+".join(re.escape(w) for w in heard.split())
+    return re.sub(rf"(?<!\w){words}(?!\w)", lambda _m: name, text)
 
 
 # ---- languages
@@ -408,6 +409,26 @@ def teach(name, heard, what=""):
     careful = bool(what.strip()) and everyday(clean)
     save_name(first, already + ([clean] if clean else []), what=what.strip() or had, fit=fit | {clean} if careful else fit - {clean})
     return first, clean
+
+
+def refused():
+    """{(what was written, the name)} the person said no to, in small letters."""
+    return {tuple(r) for r in prefs().get("refused") or [] if isinstance(r, list) and len(r) == 2 and all(isinstance(x, str) for x in r)}
+
+
+def refuse(heard, name):
+    """Never asked again."""
+    there = [list(r) for r in prefs().get("refused") or []]
+    set_pref("refused", (there + [[heard.lower(), name.lower()]])[-300:])
+
+
+def accept(heard, name):
+    """The person says it was this name. Unusual words are learned. Everyday ones only when they said before what the name is:
+    otherwise they would change normal sentences too. Returns whether it was learned."""
+    if everyday(heard) and not about(name)[0]:
+        return False
+    teach(name, heard, about(name)[0])
+    return True
 
 
 def remove_name(name):

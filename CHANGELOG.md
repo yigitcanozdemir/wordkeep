@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- History asks "did you mean…?" when a word sounds like one of your names and Wordkeep was not sure enough to write it. A no is never asked again
 - Updates arrive with your system's own. A quiet "Update" in the sidebar says when one is waiting
 
 ## 0.1.0-beta.1 (2026-12-28)

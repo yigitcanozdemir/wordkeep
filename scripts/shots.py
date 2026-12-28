@@ -18,7 +18,7 @@ if "tmp" not in HOME.parts[1:2] and not str(HOME).startswith(os.environ.get("TMP
 SAID = {  # days ago: [(time, seconds, text, what was heard when a name was fixed)]
     0: [("09:12", 14, "Move the weekly call to Thursday at ten, and tell Maya I will bring the numbers.", None),
         ("09:40", 38, "The backup job on Hetzner failed again last night. I think the disk is full, so let us clean the old snapshots first and then run it by hand.", ("Hetzner", "hats nur")),
-        ("10:05", 9, "Can you check why the Postgres tests are slow today?", ("Postgres", "post grass")),
+        ("10:05", 9, "Can you check why the Postgres tests are slow today? Then open the scene in blend her.", ("Postgres", "post grass")),
         ("10:31", 21, "Thanks for the photos. The second one is my favourite, the light on the water is really really nice.", None)],
     1: [("08:50", 52, "Add a short note to the readme about the new shortcut. Keep it simple, two sentences are enough.", None),
         ("17:45", 30, "Dinner at seven works for me. I will pick up bread on the way.", None)],
@@ -161,6 +161,9 @@ def window():
     def key_form():
         app.win.models_page.online_form(app.win.models_page.tabs, models.ONLINE[0])
 
+    def offer():
+        app.win.stack.get_visible_child().get_vadjustment().set_value(330)
+
     def bottom():
         scroll = app.win.models_page.get_ancestor(Gtk.ScrolledWindow).get_vadjustment()
         scroll.set_value(scroll.get_upper())
@@ -239,7 +242,7 @@ def window():
         models.write_again = lambda *_: "Fotoğraflar için teşekkürler. En çok ikincisini sevdim." if WORDS == "tr" else "Thanks for the photos. The second one is my favourite, the light on the water is really nice."
         app.win.popover.get_child().write(models.LOCAL[0])
 
-    steps = [("history", lambda: app.win.look(LOOK)), ("again", again_form), ("again-done", again_done), ("names", lambda: (app.win.popover.popdown(), app.win.go("names"))), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
+    steps = [("history", lambda: app.win.look(LOOK)), ("offer", offer), ("again", again_form), ("again-done", again_done), ("names", lambda: (app.win.popover.popdown(), app.win.go("names"))), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
              ("models-end", lambda: bottom()), ("models-online", lambda: tab(pages(), "online")), ("key", key_form), ("models-tidy", lambda: tab(pages(), "tidy")), ("models-tidy-end", lambda: bottom()),
              ("settings", lambda: app.win.go("settings")), ("mic", mic_form), ("mic-done", mic_done), ("settings-languages", lambda: (app.win.popover and app.win.popover.popdown(), two())), ("settings-pick", pick), ("settings-second", second), ("models-two", other), ("models-two-on", lambda: app.win.models_page.speech.choose("tr")), ("settings-writing", lambda: (app.win.go("settings"), tab(sets(), "Writing"))),
              ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("online-text", online_text), ("welcome", lambda: app.win.welcome(True)), ("welcome-names", welcome_names),

@@ -113,7 +113,7 @@ To run it from the source instead, see [CONTRIBUTING.md](CONTRIBUTING.md#run-it-
 
 ## What comes next
 
-Packages for Fedora and Arch. Then a better ear for English words inside other languages, and History asking "Did you mean…?" when it is unsure about a name. The whole list is in the [roadmap](docs/roadmap.md).
+Packages for Fedora and Arch. Then a better ear for English words inside other languages, and names that sound alike in other languages too. The whole list is in the [roadmap](docs/roadmap.md).
 
 ### Where it runs
 
