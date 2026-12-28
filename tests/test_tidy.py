@@ -128,6 +128,20 @@ class Talking(unittest.TestCase):
         self.assertFalse(asked[0]["chat_template_kwargs"]["enable_thinking"])
 
 
+class FirstStart(unittest.TestCase):
+    def test_what_fits_beside_the_speech_model(self):
+        for gb, titles in ((0, ["Qwen3.5 2B"]), (6, ["Qwen3.5 4B", "Ministral 3 3B", "Qwen3.5 2B"]), (24, ["Gemma 4 E4B", "Qwen3.5 4B", "Ministral 3 3B", "Qwen3.5 2B"])):
+            self.assertEqual([m.title for m in tidy.fits({"vram": gb * 2**30})], titles)
+
+    def test_a_choice_made_during_the_download_stays_and_the_end_is_always_told(self):
+        for ok, kind, used in ((True, "rules", True), (True, "ollama", False), (False, "rules", False)):
+            said = []
+            with mock.patch.object(tidy, "Download", lambda m, done, ok=ok: done(ok, "")), mock.patch.object(tidy, "PROGRAM", Path("/none")), \
+                    mock.patch.object(tidy.models, "tidy", return_value={"kind": kind}), mock.patch.object(tidy, "use", side_effect=lambda m, done: done(True, "")) as use:
+                tidy.get(tidy.MODELS[0], lambda *how: said.append(how))
+            self.assertEqual((use.called, said), (used, [(used, "")]))
+
+
 class Engine(unittest.TestCase):
     def test_two_models_at_once_get_the_engine_once(self):
         with tempfile.TemporaryDirectory() as d:

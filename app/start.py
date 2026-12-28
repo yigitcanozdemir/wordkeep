@@ -23,6 +23,7 @@ enabled = false
 
 [{engine}]
 model = "{model}"
+on_demand_loading = {rests}  # the model leaves the memory while nobody dictates
 {language}
 [output]
 mode = "paste"
@@ -79,7 +80,10 @@ def write_settings(engine, model, code="en"):
     if not store.CONFIG.exists():
         if not store.set_languages([code], code):  # also for English: an earlier try may have left another one
             return False
-        _made.append(CONFIG.format(
+        rests = store.prefs().get("free_memory") is not False
+        store.set_pref("free_memory", rests)
+        store.set_pref("rested", {engine: None} if rests else {})  # switching it off removes our setting again
+        _made.append(CONFIG.format(rests=str(rests).lower(),
             engine=engine, model=model, code=code, keeper=json.dumps(models.KEEPER, ensure_ascii=False), detector=json.dumps(str(models.DETECTOR), ensure_ascii=False), language="" if engine == "parakeet" else f'language = "{code}"\n',
             cleanup=store.CLEANUP if code == "en" else f"{store.CLEANUP} --language {code}"))
         store.write(store.CONFIG, _made[-1])

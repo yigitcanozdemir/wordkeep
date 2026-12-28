@@ -8,7 +8,7 @@ The first release.
 - The bar shown while you talk, for GNOME 50
 - Models: download, switch and delete them in the app, with a suggestion for this computer
 - Ten online services with your own key, for speech, and four of them for the clean-up. Each of your two languages can use one, or a model on your computer
-- A switch that frees the graphics memory while you are not talking
+- The graphics memory is free while you are not talking. A switch keeps the models loaded instead
 - Misheard words as tags, with no commas to type
 - Report a problem or share an idea from Settings
 - Listen to a dictation again, and let another model write it. Recordings stay on the computer for 7 days, with a switch to turn that off
@@ -19,7 +19,7 @@ The first release.
 - The app, the bar and the README in Turkish
 - Clean-up models without Ollama: pick one in the app, and Wordkeep downloads and runs it, with no network port open
 - Two languages at hand, each with its own model, and a shortcut that swaps them. Only models that speak a language are offered for it
-- A first start: check the keys and the microphone, and Wordkeep gets the speech model that fits the computer
+- A first start: check the keys and the microphone, and Wordkeep gets the speech model that fits the computer. You can pick another one, a model that tidies, and the folder they go to
 - Read your names aloud, and Wordkeep learns how they sound in your voice
 - Everyday words can become a name only in sentences about it
 - A package for Ubuntu 26.04 and Debian testing, with a tested Voxtype inside

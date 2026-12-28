@@ -101,7 +101,7 @@ Ubuntu 26.04 ve GNOME 50’li Debian testing için; 64 bit Intel ya da AMD işle
 
 3. Masaüstünün çubuğu bulması için oturumu kapatıp aç. Sonra **Wordkeep**’i başlat.
 
-İlk açılışta tuşların ve mikrofonun ayarlanır, bilgisayarına uygun konuşma modeli iner. Gerisi sana kalmış: **Modeller, Toparlama** altından, basit kurallardan daha iyi toparlayan küçük bir model seçebilirsin.
+İlk açılışta tuşların ve mikrofonun ayarlanır, bilgisayarına uygun konuşma modeli iner. İstersen orada başka bir model, basit kurallardan daha iyi toparlayan bir model ve başka diskte bir klasör seçebilirsin. Hepsini sonra **Modeller** sayfasından değiştirebilirsin.
 
 Konuşma motoru [Voxtype](https://github.com/peteonrails/voxtype) paketin içinde. Zaten kendi Voxtype’ını kullanıyorsan Wordkeep onunla çalışır, ayarlarını yerinde bırakır.
 

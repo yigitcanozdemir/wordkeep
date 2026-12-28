@@ -58,6 +58,7 @@ class Tile(Gtk.Box):
         self.win, self.bridge, self.timer, self.last, self.mode = win, None, 0, None, None
         self.anywhere = label(tr("in any app"), "small")
         self.add_css_class("tile")
+        self.set_vexpand(False)  # its words may fill the tile, but the tile does not fill an empty page
         self.top = label("", "strong", ellipsize=Pango.EllipsizeMode.END)
         self.words = label("", "words", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, lines=3,
                            ellipsize=Pango.EllipsizeMode.END, vexpand=True, valign=Gtk.Align.START)

@@ -69,6 +69,12 @@ def best(pc):
     return next(m for m in MODELS if m.title == "Qwen3.5 4B") if pc["vram"] >= 6 * 2**30 else None
 
 
+def fits(pc):
+    """What to offer at the first start, the best one first. The smallest works on any computer."""
+    first = best(pc)
+    return sorted((m for m in MODELS if m in (first, MODELS[-1]) or m.size + 3 * 10**9 <= pc["vram"]), key=lambda m: m is not first)
+
+
 def model(name):
     return next((m for m in MODELS if m.name == name), None)
 
@@ -275,6 +281,19 @@ def use(m, done):
             stop()
         return False, tr("{model} did not start on this computer", model=m.title)
     models.background(work, done)
+
+
+def get(m, done):
+    """Downloads it if it is not here, then uses it, unless the person chose another way to tidy meanwhile. done() is always called."""
+    def here(ok, message):
+        if ok and models.tidy()["kind"] == "rules":
+            use(m, done)
+        else:
+            done(False, message)
+    if m.installed and PROGRAM.exists():
+        here(True, "")
+    else:
+        Download(m, here)
 
 
 def choose(choice):

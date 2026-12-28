@@ -107,7 +107,9 @@ def _clear(folder, files):
 
 
 def _works():
-    """The engine and our clean-up model start from the new place."""
+    """The engine and our clean-up model start from the new place. Before the first start there is nothing to try."""
+    if store.OURS and not store.CONFIG.exists():
+        return True
     if any(languages.current(code=code)[0] != "online" for code in store.pair()) and not models._restart():
         return False
     mine = tidy.model(models.tidy().get("model")) if models.tidy()["kind"] == "own" else None

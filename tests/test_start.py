@@ -48,6 +48,13 @@ class FirstStart(unittest.TestCase):
         self.assertTrue(start.models.keeps_recordings(c))
         self.assertEqual(c["output"]["notification"], {"on_transcription": False, "on_no_speech": False})  # no message for every dictation
 
+    def test_memory_is_free_between_dictations_unless_they_said_no(self):
+        for said, rests, noted in ((None, True, {"cohere": None}), (False, False, {})):
+            store.CONFIG.unlink(missing_ok=True)
+            store.set_pref("free_memory", said)
+            start.write_settings("cohere", "a-model.gguf")
+            self.assertEqual((store.config()["cohere"]["on_demand_loading"], store.rests(), store.prefs()["rested"]), (rests, rests, noted))
+
     def test_nothing_that_exists_is_overwritten(self):
         store.CONFIG.parent.mkdir(parents=True, exist_ok=True)
         store.CONFIG.write_text('engine = "whisper"')
