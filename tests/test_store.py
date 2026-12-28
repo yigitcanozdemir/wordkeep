@@ -176,6 +176,12 @@ class Feedback(unittest.TestCase):
 
 
 class Bar(unittest.TestCase):
+    def test_another_desktop_has_no_bar_and_nothing_breaks(self):
+        with mock.patch.object(s.Gio.SettingsSchemaSource, "get_default", return_value=None):
+            said = []
+            s.bar_waits(said.append)
+            self.assertEqual((s.overlay_on(), s.set_overlay(True), said), (False, False, [False]))
+
     def test_a_logout_is_asked_for_only_when_gnome_does_not_know_the_bar(self):
         for on, answer, waits in ((True, ({},), True), (True, ({"state": 1.0},), False), (True, None, False), (False, ({},), False)):
             said = []

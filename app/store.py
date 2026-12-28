@@ -592,14 +592,24 @@ def shortcut_taken(accel, what=TALK):
     return None
 
 
+def _shell():
+    """GNOME Shell's settings, or None on another desktop. Asking for settings that are not installed would end the program."""
+    source = Gio.SettingsSchemaSource.get_default()
+    return Gio.Settings.new("org.gnome.shell") if source and source.lookup("org.gnome.shell", True) else None
+
+
 def overlay_on():
-    return OVERLAY in Gio.Settings.new("org.gnome.shell").get_strv("enabled-extensions")
+    s = _shell()
+    return bool(s) and OVERLAY in s.get_strv("enabled-extensions")
 
 
 def set_overlay(on):
-    s = Gio.Settings.new("org.gnome.shell")
+    """False when the desktop does not take it, for example because it is locked."""
+    s = _shell()
+    if not s:
+        return False
     now = [x for x in s.get_strv("enabled-extensions") if x != OVERLAY]
-    s.set_strv("enabled-extensions", now + ([OVERLAY] if on else []))
+    return s.set_strv("enabled-extensions", now + ([OVERLAY] if on else []))
 
 
 def _call(name, path, interface, method, args, wait, done):
@@ -627,7 +637,7 @@ def bar_waits(done):
     On another desktop, or without an answer, there is nothing to ask for."""
     if overlay_on():
         _call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "GetExtensionInfo", GLib.Variant("(s)", (OVERLAY,)), 5000,
-              lambda answer, _error: done(answer is not None and not answer[0]))
+              lambda answer, _error: done(answer is not None and not answer[0] and overlay_on()))  # it may be off by now
     else:
         done(False)
 

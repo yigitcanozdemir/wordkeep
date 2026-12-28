@@ -993,6 +993,12 @@ class Window(Adw.ApplicationWindow):
         def put(key):
             return lambda v: changing(lambda done: models.change({key: v}, done))
 
+        def show_bar(on):
+            if store.set_overlay(on):
+                self.look_for_bar()
+            else:
+                told(False, "")
+
         def save_new(on):
             """Private means nowhere: the engine also keeps recordings that failed and text it could not paste."""
             changing(lambda done: models.change({"history.enabled": on, "audio.keep_failed_recordings": on, "output.keep_undelivered_text": on}, done))
@@ -1006,7 +1012,7 @@ class Window(Adw.ApplicationWindow):
         limit = c.get("audio", {}).get("max_duration_secs", 60)
         row("clock", "Longest dictation", "It stops by itself after this",
             choose([(300, "5 minutes"), (900, "15 minutes"), (1800, "30 minutes"), (3600, "1 hour")], limit, put("audio.max_duration_secs")))
-        row("bar", "Show the bar while I talk", "At the bottom of the screen, over any app", switch(store.overlay_on(), lambda on: (store.set_overlay(on), self.look_for_bar())))
+        row("bar", "Show the bar while I talk", "At the bottom of the screen, over any app", switch(store.overlay_on(), show_bar))
 
         head("Languages")
         if shown[0]:
