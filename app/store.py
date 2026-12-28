@@ -410,6 +410,25 @@ def teach(name, heard, what=""):
     return first, clean
 
 
+def refused():
+    """{(what was written, the name)} the person said no to, in small letters."""
+    return {tuple(r) for r in prefs().get("refused") or [] if isinstance(r, list) and len(r) == 2 and all(isinstance(x, str) for x in r)}
+
+
+def refuse(heard, name):
+    """Never asked again."""
+    set_pref("refused", sorted(refused() | {(" ".join(heard.lower().split()), name.lower())}))
+
+
+def accept(heard, name):
+    """The person says it was this name. Unusual words are learned. Everyday ones only when they said before what the name is:
+    otherwise they would change normal sentences too. Returns whether it was learned."""
+    if everyday(heard) and not about(name)[0]:
+        return False
+    teach(name, heard, about(name)[0])
+    return True
+
+
 def remove_name(name):
     """Takes it off every list. Returns what stood there, for bring_back()."""
     gone = []

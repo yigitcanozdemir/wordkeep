@@ -115,7 +115,7 @@ Kaynak kodundan çalıştırmak istersen [CONTRIBUTING.md](CONTRIBUTING.md#run-i
 
 ## Sırada ne var?
 
-Fedora ve Arch paketleri. Ardından Türkçe konuşurken araya giren İngilizce kelimeleri daha iyi duymak ve bir isimden emin olamayınca Geçmiş’te “Bunu mu demek istedin?” diye sormak. Tüm liste [yol haritasında](docs/roadmap.md) (İngilizce).
+Fedora ve Arch paketleri. Ardından Türkçe konuşurken araya giren İngilizce kelimeleri daha iyi duymak ve kulağa benzer gelen isimleri Türkçede de yakalamak. Tüm liste [yol haritasında](docs/roadmap.md) (İngilizce).
 
 ### Nerede çalışıyor?
 
