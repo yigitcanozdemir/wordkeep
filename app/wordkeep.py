@@ -14,6 +14,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import keep  # noqa: E402
 import store  # noqa: E402
+import tidy  # noqa: E402
 import models  # noqa: E402
 import learn  # noqa: E402
 import start  # noqa: E402
@@ -58,6 +59,7 @@ class Tile(Gtk.Box):
         self.win, self.bridge, self.timer, self.last, self.mode = win, None, 0, None, None
         self.anywhere = label(tr("in any app"), "small")
         self.add_css_class("tile")
+        self.set_vexpand(False)  # its words may fill the tile, but the tile does not fill an empty page
         self.top = label("", "strong", ellipsize=Pango.EllipsizeMode.END)
         self.words = label("", "words", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, lines=3,
                            ellipsize=Pango.EllipsizeMode.END, vexpand=True, valign=Gtk.Align.START)
@@ -300,6 +302,9 @@ class Window(Adw.ApplicationWindow):
         else:
             models.background(lambda: (keep.tidy_up(), ""), lambda ok, _why: None if ok else self.say(tr("Old recordings could not be deleted")))
             models.catch_up(lambda ok, why: None if ok else self.say(why))
+            m = tidy.wanted()
+            if m and m.name not in models.Download.active:  # the computer was switched off, or it failed while no window was open
+                self.get_tidy(m)
 
     SETTINGS = (("Talking", "Talking", "mic"), ("Languages", "Languages", "globe"), ("Writing", "Writing||a tab of the settings", "teach"), ("Keeping", "History", "history"), ("App", "App", "look"))
     PAGES = (("history", "History", "history"), ("names", "Names", "names"), ("models", "Models", "models"), ("settings", "Settings", "settings"))
@@ -317,6 +322,22 @@ class Window(Adw.ApplicationWindow):
         self.small_nav.set_visible(narrow and not self.new_here)
         self.small_online.set_visible(self.small_nav.get_visible() and any(self.online()))
         (self.sheet.add_css_class if narrow or self.new_here else self.sheet.remove_css_class)("alone")
+
+    def get_tidy(self, m):
+        """The clean-up model picked at the first start. Nobody waits for it: until it is here, simple rules tidy."""
+        app = self.get_application()
+        app.hold()  # it is downloaded and put to use also when the window is closed
+
+        def done(ok, message):
+            app.release()
+            if message and not app.win:
+                return  # nobody would see why, so it is still wanted and the next window tries again
+            store.set_pref("wanted", None)
+            if app.win:
+                app.win.models_page.draw()
+                if ok or message:
+                    app.win.say(tr("{model} is in use", model=m.title) if ok else message)
+        tidy.get(m, done)
 
     def welcome(self, on):
         self.new_here = on

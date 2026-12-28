@@ -101,7 +101,7 @@ For Ubuntu 26.04, and Debian testing with GNOME 50, on a 64-bit Intel or AMD com
 
 3. Log out and back in, so your desktop finds the bar. Then open **Wordkeep**.
 
-The first start sets your keys and your microphone, and downloads the speech model that fits your computer. Everything else is optional: under **Models, Tidying** you can pick a small model that tidies better than the simple rules.
+The first start sets your keys and your microphone, and downloads the speech model that fits your computer. You can pick another model there, a model that tidies better than the simple rules, and a folder on another disk. All of it can be changed later under **Models**.
 
 The speech engine, [Voxtype](https://github.com/peteonrails/voxtype), is in the package. If you already run Voxtype yourself, Wordkeep uses yours and leaves its settings in place.
 

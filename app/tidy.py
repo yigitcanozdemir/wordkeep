@@ -69,6 +69,12 @@ def best(pc):
     return next(m for m in MODELS if m.title == "Qwen3.5 4B") if pc["vram"] >= 6 * 2**30 else None
 
 
+def fits(pc):
+    """What to offer at the first start, the best one first. The smallest works on any computer."""
+    first = best(pc)
+    return sorted((m for m in MODELS if m in (first, MODELS[-1]) or m.size + 3 * 10**9 <= pc["vram"]), key=lambda m: m is not first)
+
+
 def model(name):
     return next((m for m in MODELS if m.name == name), None)
 
@@ -151,7 +157,8 @@ class Download:
             return at
         try:
             install_engine(tell(0), lambda: self.stopped)
-            fetch(self.m, self.m.file, tell(before), lambda: self.stopped)
+            if not self.m.installed:  # it can be here without the engine, in a folder from an earlier install
+                fetch(self.m, self.m.file, tell(before), lambda: self.stopped)
             ok, message = True, ""
         except Stopped:
             ok, message = False, ""
@@ -260,9 +267,24 @@ def stop():
     return models._run(["systemctl", "--user", "disable", "--now", SERVICE])[0]
 
 
-def use(m, done):
-    """Switches to it once it has answered. When it does not start, what was in use before stays."""
+_one = threading.Lock()  # one switch after the other, so the last choice is the one that stays
+
+
+def wanted():
+    """The model picked at the first start, until it is in use or the person chose something else."""
+    return model(store.prefs().get("wanted"))
+
+
+def use(m, done, picked=True):
+    """Switches to it once it has answered. When it does not start, what was in use before stays. picked: chosen just now, not at the first start."""
+    if picked:
+        store.set_pref("wanted", None)
+
     def work():
+        with _one:
+            return switch() if picked or wanted() is m else (False, "")
+
+    def switch():
         before = models.tidy()
         if start(m):
             store.set_pref("cleanup", {"kind": "own", "model": m.name, "judges": m.judges})
@@ -277,14 +299,31 @@ def use(m, done):
     models.background(work, done)
 
 
+def get(m, done):
+    """Downloads it if it is not here, then uses it, unless the person chose another way to tidy meanwhile. done() is always called."""
+    store.set_pref("wanted", m.name)
+
+    def here(ok, message):
+        if ok:
+            use(m, done, picked=False)
+        else:
+            done(False, message)
+    if m.installed and PROGRAM.exists():
+        here(True, "")
+    else:
+        Download(m, here)
+
+
 def choose(choice):
     """Rules, Ollama or a service: our own model is not needed any more and frees its memory."""
-    before = models.tidy()
-    store.set_pref("cleanup", choice)
-    models.let_go(before)
-    if UNIT.exists() and not stop():
-        return False, tr("Your choice is saved, but the old model is still running")
-    return True, ""
+    store.set_pref("wanted", None)
+    with _one:
+        before = models.tidy()
+        store.set_pref("cleanup", choice)
+        models.let_go(before)
+        if UNIT.exists() and not stop():
+            return False, tr("Your choice is saved, but the old model is still running")
+        return True, ""
 
 
 def use_other(choice, done):

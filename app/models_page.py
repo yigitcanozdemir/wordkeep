@@ -15,6 +15,25 @@ from draw import Computer, Icon, Logo, Memory, Ring, Tabs  # noqa: E402
 from parts import box, button, empty, info, label  # noqa: E402
 
 
+def pick_folder(win, begin, tell, end):
+    """Asks for a folder and moves the models there. begin() when it starts, tell(part) on the way, end(ok, message)."""
+    def picked(dialog, result):
+        try:
+            target = dialog.select_folder_finish(result).get_path()
+        except GLib.Error as e:
+            if not (e.matches(Gtk.dialog_error_quark(), Gtk.DialogError.DISMISSED) or e.matches(Gtk.dialog_error_quark(), Gtk.DialogError.CANCELLED)):
+                win.say(tr("Could not open the folder window"))
+            return
+        if not target or not os.access(target, os.W_OK):
+            win.say(tr("Wordkeep cannot write there"))
+            return
+        begin()
+        app = win.get_application()
+        app.hold()  # closing the window does not end it halfway
+        models.background(lambda: place.move(target, tell), lambda ok, message: (app.release(), end(ok, message)))
+    Gtk.FileDialog(title=tr("Where to keep the models")).select_folder(win, None, picked)
+
+
 class ModelsPage(Gtk.Box):
     TABS = (("here", "This computer", "chip"), ("online", "Online", "globe"), ("tidy", "Tidying", "broom"))
 
@@ -150,34 +169,21 @@ class ModelsPage(Gtk.Box):
         self.body.append(box(Icon("disk", 22), texts, note, move, gap=14, classes=("setrow", "first"), margin_top=24))
 
     def pick_folder(self):
-        def picked(dialog, result):
-            try:
-                target = dialog.select_folder_finish(result).get_path()
-            except GLib.Error as e:
-                if not (e.matches(Gtk.dialog_error_quark(), Gtk.DialogError.DISMISSED) or e.matches(Gtk.dialog_error_quark(), Gtk.DialogError.CANCELLED)):
-                    self.win.say(tr("Could not open the folder window"))
-                return
-            if not target or not os.access(target, os.W_OK):
-                self.win.say(tr("Wordkeep cannot write there"))
-                return
+        def begin():
             self.moving = 0.0
             self.wait("folder")
-            app = self.win.get_application()
-            app.hold()  # closing the window does not end it halfway
 
-            def tell(part):
-                if part - self.moving > .01:
-                    self.moving = part
-                    GLib.idle_add(lambda: self.where.set_text(tr("Moving, {part}%", part=int(part * 100))) and False)
+        def tell(part):
+            if part - self.moving > .01:
+                self.moving = part
+                GLib.idle_add(lambda: self.where.set_text(tr("Moving, {part}%", part=int(part * 100))) and False)
 
-            def done(ok, message):
-                app.release()
-                self.busy = self.moving = None
-                self.fill()
-                self.win.show_model()
-                self.win.say(tr("Your models have moved") if ok else message)
-            models.background(lambda: place.move(target, tell), done)
-        Gtk.FileDialog(title=tr("Where to keep the models")).select_folder(self.win, None, picked)
+        def end(ok, message):
+            self.busy = self.moving = None
+            self.fill()
+            self.win.show_model()
+            self.win.say(tr("Your models have moved") if ok else message)
+        pick_folder(self.win, begin, tell, end)
 
     def hero(self, kind, now):
         """The model in use on the machine it runs on, and how much of the memory that takes."""

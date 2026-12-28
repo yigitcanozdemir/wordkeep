@@ -112,11 +112,21 @@ class Move(unittest.TestCase):
             place.move(self.disk, lambda _part: None)
         self.assertEqual((seen, place.models.moving), ([True], False))
 
+    def test_before_the_first_start_nothing_is_started(self):
+        with mock.patch.object(place.store, "OURS", True), mock.patch.object(place.store, "CONFIG", self.base / "none"), mock.patch.object(place.models, "_restart") as restart:
+            self.assertEqual(place.move(self.disk, lambda _part: None), (True, ""))
+        restart.assert_not_called()
+        self.assertEqual(self.seen(), ["a.gguf", "deep/b.bin"])
+
     def test_a_disk_that_is_not_connected(self):
         self.move(self.disk)
         os.rename(self.disk, self.base / "away")
         self.assertIsNone(place.now()[1])
         self.assertFalse(self.move(self.base)[0])
+
+    def test_a_disk_that_does_not_answer(self):
+        with mock.patch.object(place.shutil, "disk_usage", side_effect=OSError("input/output error")):
+            self.assertEqual(place.now(), (Path(os.path.realpath(self.links["speech"])), None))
 
     def test_not_into_itself(self):
         self.assertFalse(self.move(self.links["speech"] / "deep")[0])

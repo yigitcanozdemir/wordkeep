@@ -1,14 +1,17 @@
 """The first start: check the keys and the microphone, name some names while the speech model arrives, read them aloud."""
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk  # noqa: E402
+from gi.repository import GLib, Gtk, Pango  # noqa: E402
 
 import languages  # noqa: E402
 import models  # noqa: E402
+import place  # noqa: E402
 import start  # noqa: E402
 import store  # noqa: E402
+import tidy  # noqa: E402
 from words import computer, order, tr  # noqa: E402
-from draw import Icon, Logo, Mark, Memory  # noqa: E402
+from draw import Icon, Mark, Memory  # noqa: E402
+from models_page import pick_folder  # noqa: E402
 from parts import Words, box, button, empty, info, label  # noqa: E402
 
 
@@ -17,6 +20,8 @@ class WelcomePage(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.win, self.model, self.ready, self.pc, self.code, self.mics = win, None, False, None, "en", None
         self.asking = False  # the first page is on the screen
+        self.tidy = self.place = self.moving = None  # tidy: a model, or None for the simple rules
+        self.names = []  # typed before going back to the first page
 
     def open(self):
         """The computer is looked at off the interface thread; the page is there at once."""
@@ -28,11 +33,14 @@ class WelcomePage(Gtk.Box):
         found = {}
 
         def look():
-            found.update(pc=models.computer(), mics=store.microphones())
+            found.update(pc=models.computer(), mics=store.microphones(), place=place.now())
             return True, ""
 
         def seen(*_):
-            self.pc, self.mics = found.get("pc"), found.get("mics", [])
+            self.pc, self.mics, self.place = found.get("pc"), found.get("mics", []), found.get("place")
+            if self.pc:
+                best = tidy.best(self.pc)
+                self.tidy = best if best and best.installed else None
             if self.asking and self.pc:
                 self.speaks(self.code)
         models.background(look, seen)
@@ -74,14 +82,67 @@ class WelcomePage(Gtk.Box):
             rows.append(self.row(Icon("mic", 22), tr("Microphone"), choose))
         else:
             rows.append(self.row(Icon("mic", 22), tr("Microphone"), label(tr("None found"), "sub")))
-        m = self.model
-        rows.append(self.row(Logo(m.logo, m.title, 22), m.title, label(models.size(m.size), "sub"), about=tr("The speech model that fits this computer. It is downloaded once and works "
-                             "without the internet. You can change it later.")) if m else self.row(Icon("chip", 22), tr("Speech model"), Gtk.Spinner(spinning=True)))
+        self.go = button(tr("Set it up"), self.fetch, "btn", "solid")
+        if self.model:
+            every = sorted(languages.speakers(self.code), key=lambda m: m is not languages.best(self.code, self.pc))
+            rows.append(self.row(Icon("chip", 22), tr("Speech model"), self.pick(every, self.model, "model"), about=tr("The first one fits this computer best. It is downloaded once and works "
+                                 "without the internet. You can change it later.")))
+            rows.append(self.row(Icon("broom", 22), tr("Tidying"), self.pick([None, *tidy.fits(self.pc)], self.tidy, "tidy"),
+                                 about=tr("It drops “um” and stutters and fixes names, and never rewords you. Simple rules need no download. A model does it better.")))
+            self.where, self.free = label("", "sub", "small", ellipsize=Pango.EllipsizeMode.MIDDLE), label("", "sub", "small")
+            self.move = button(tr("Change||another folder"), self.pick_folder, "btn")
+            texts = box(box(label(tr("Models folder"), "strong"), info(tr("Models are large. They can be on another disk, as long as it is connected when you log in.")), gap=4),
+                        box(self.where, self.free, gap=14), vertical=True, gap=2, hexpand=True, margin_top=12, margin_bottom=12)
+            rows.append(box(Icon("disk", 22), texts, self.move, gap=14, classes=("setrow",)))
+            self.check()
+        else:
+            rows.append(self.row(Icon("chip", 22), tr("Speech model"), Gtk.Spinner(spinning=True)))
+            self.go.set_sensitive(False)
         self.append(rows)
-        go = button(tr("Set it up"), self.fetch, "btn", "solid")
-        go.set_sensitive(bool(m))
-        self.append(box(go, margin_top=26))
-        go.grab_focus()  # Enter is enough for whoever likes what they see
+        self.append(box(self.go, margin_top=26))
+        self.go.grab_focus()  # Enter is enough for whoever likes what they see
+
+    def pick(self, every, now, what):
+        """A list of models, each with its size, or that it is here already."""
+        def text(m):
+            return tr("Simple rules") if m is None else tr("{model}, already here", model=m.title) if m.installed else f"{m.title}, {models.size(m.size)}"
+        d = Gtk.DropDown.new_from_strings([text(m) for m in every])
+        d.set_selected(every.index(now))
+
+        def chosen(*_):
+            setattr(self, what, every[d.get_selected()])
+            self.check()
+        d.connect("notify::selected", chosen)
+        return d
+
+    def check(self):
+        """Where the models go, and whether what was picked fits there."""
+        at, free = self.place or (models.MODELS, 0)
+        need = sum(m.size - models.begun(m) for m in (self.model, self.tidy) if m and not m.installed)
+        fits = free is not None and (not need or free > need + 5 * 10**8)
+        self.where.set_text(tr("Moving, {part}%", part=int(self.moving * 100)) if self.moving is not None else place.short(at))
+        self.where.set_tooltip_text(str(at))
+        self.free.set_text(tr("The disk with your models is not connected") if free is None else tr("{size} free", size=models.size(free)) if fits
+                           else tr("{size} free, too little", size=models.size(free)))
+        self.go.set_sensitive(fits and self.moving is None)
+        self.move.set_sensitive(self.moving is None)
+
+    def pick_folder(self):
+        def begin():
+            self.moving = 0.0
+            self.check()
+
+        def tell(part):
+            if part - self.moving > .01:
+                self.moving = part
+                GLib.idle_add(lambda: self.where.set_text(tr("Moving, {part}%", part=int(part * 100))) and False)
+
+        def end(ok, message):
+            self.moving = None
+            self.look_again()  # models that were in the new folder already are found
+            if not ok:
+                self.win.say(message)
+        pick_folder(self.win, begin, tell, end)
 
     def speaks(self, code):
         self.code = code
@@ -95,7 +156,7 @@ class WelcomePage(Gtk.Box):
         empty(self)
         self.append(label(tr("Which names do you say often?"), "h1", wrap=True))
         self.append(label(tr("People, products, places. Three are enough."), "lead", wrap=True, margin_top=10))
-        self.words = Words([], self.win.field("", tr("Type a name, then Enter"), tr("A name you say often")), lambda: self.ready and self.finish())
+        self.words = Words(self.names, self.win.field("", tr("Type a name, then Enter"), tr("A name you say often")), lambda: self.ready and self.finish())
         self.words.set_margin_top(20)
         self.append(self.words)
         self.status, self.line = label("", "sub", "small", hexpand=True, wrap=True), box()
@@ -123,14 +184,23 @@ class WelcomePage(Gtk.Box):
         models.Download(m, done).listeners.append(tell)
 
     def failed(self, message):
-        names = self.words.all()
+        self.names = self.words.all()
         self.status.set_text(message)
         empty(self.line)
+        self.line.append(box(button(tr("Try again"), self.again, "btn"), button(tr("Choose again"), self.back, "btn"), gap=10))
 
-        def again():
-            self.fetch()
-            self.words.take(",".join(names))
-        self.line.append(button(tr("Try again"), again, "btn"))
+    def again(self):
+        self.names = self.words.all()
+        self.fetch()
+
+    def back(self):
+        """To the first page, for another model or folder."""
+        self.names = self.words.all()
+        self.look_again()
+
+    def look_again(self):
+        found = []
+        models.background(lambda: (found.append(place.now()), (True, ""))[1], lambda *_: (setattr(self, "place", found[0] if found else self.place), self.basics()))
 
     def switch_on(self):
         """The settings are written last, so a first start that was broken off begins again."""
@@ -148,6 +218,10 @@ class WelcomePage(Gtk.Box):
             self.status.set_text(tr("Ready. The small bar that shows it is listening appears after you next log in."))
             self.ready = True
             self.next_button.set_sensitive(True)
+            if self.tidy:
+                if not self.tidy.installed:
+                    self.line.append(label(tr("{model} is on its way too. Until it is here, simple rules tidy your text.", model=self.tidy.title), "sub", "small", wrap=True))
+                self.win.get_tidy(self.tidy)
         start.switch_on(started)
 
     def finish(self):

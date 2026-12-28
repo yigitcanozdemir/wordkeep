@@ -18,11 +18,14 @@ def now():
     """(the folder of the speech models, bytes free there), or (that folder, None) when its disk is not connected."""
     real = Path(os.path.realpath(models.MODELS))
     at = real
-    if models.MODELS.is_symlink() and not real.exists():
+    try:
+        if models.MODELS.is_symlink() and not real.exists():
+            return real, None
+        while not at.exists():
+            at = at.parent
+        return real, shutil.disk_usage(at).free
+    except OSError:  # a disk that does not answer
         return real, None
-    while not at.exists():
-        at = at.parent
-    return real, shutil.disk_usage(at).free
 
 
 def short(path):
@@ -107,7 +110,9 @@ def _clear(folder, files):
 
 
 def _works():
-    """The engine and our clean-up model start from the new place."""
+    """The engine and our clean-up model start from the new place. Before the first start there is nothing to try."""
+    if store.OURS and not store.CONFIG.exists():
+        return True
     if any(languages.current(code=code)[0] != "online" for code in store.pair()) and not models._restart():
         return False
     mine = tidy.model(models.tidy().get("model")) if models.tidy()["kind"] == "own" else None
