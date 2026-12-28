@@ -84,7 +84,7 @@ If the language model is slow or missing, you get your original words. How the p
 
 ## Private by design
 
-Your voice, your text and your names stay on your computer. Wordkeep has no account, no server and no tracking. It goes online only when you check for updates or download a model. History is a plain file in your home folder, and you can turn it off.
+Your voice, your text and your names stay on your computer. Wordkeep has no account, no server and no tracking. The app goes online only when you download a model. New versions are found by your system, which asks GitHub for them together with its own updates. History is a plain file in your home folder, and you can turn it off.
 
 **Online services are your choice.** On a slow computer you can use Groq, OpenAI, Mistral, Together AI, Deepgram, ElevenLabs, AssemblyAI, Soniox, xAI or your own server, with your own key. Your voice then goes to that company, and Wordkeep always shows "Online" when it does. Keys are kept in a private file on your computer.
 
@@ -107,13 +107,13 @@ The speech engine, [Voxtype](https://github.com/peteonrails/voxtype), is in the 
 
 **Trying new things first:** early versions, such as `0.2.0-beta.1`, are on the [releases page](../../releases). Published files cannot be changed afterwards.
 
-**Updating:** install the newer package the same way. **Removing:** `sudo apt remove wordkeep`. Your history, names and models stay in your home folder.
+**Updating:** from 0.1.0 on, new stable versions arrive with your system's own updates. Until then, install the newer package the same way. **Removing:** `sudo apt remove wordkeep`. Your history, names and models stay in your home folder.
 
 To run it from the source instead, see [CONTRIBUTING.md](CONTRIBUTING.md#run-it-and-test-it).
 
 ## What comes next
 
-Updates that arrive with the system's own, and packages for Fedora and Arch. Then a better ear for English words inside other languages, and History asking "Did you mean…?" when it is unsure about a name. The whole list is in the [roadmap](docs/roadmap.md).
+Packages for Fedora and Arch. Then a better ear for English words inside other languages, and History asking "Did you mean…?" when it is unsure about a name. The whole list is in the [roadmap](docs/roadmap.md).
 
 ### Where it runs
 

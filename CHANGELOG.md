@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Updates arrive with your system's own. A quiet "Update" in the sidebar says when one is waiting
+
 ## 0.1.0-beta.1 (2026-12-28)
 
 The first early version. It works every day on the computer it was made on, and needs people to try it on others.

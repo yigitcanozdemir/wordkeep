@@ -84,7 +84,7 @@ Model yavaş kalırsa ya da hiç yoksa, söylediğin neyse onu alırsın. Parça
 
 ## Söylediklerin sende kalır
 
-Sesin, yazdıkların ve isimlerin bilgisayarından çıkmaz. Hesap yok, sunucu yok, takip yok. Wordkeep internete yalnızca güncelleme denetlerken ya da model indirirken bağlanır. Geçmiş, ev klasöründe düz bir dosyadır; istersen kapatırsın.
+Sesin, yazdıkların ve isimlerin bilgisayarından çıkmaz. Hesap yok, sunucu yok, takip yok. Uygulama internete yalnızca model indirirken bağlanır. Yeni sürümleri sistemin bulur: kendi güncellemelerine bakarken GitHub’a da sorar. Geçmiş, ev klasöründe düz bir dosyadır; istersen kapatırsın.
 
 **Çevrim içi hizmetler senin tercihin.** Bilgisayarın yavaşsa Groq, OpenAI, Mistral, Together AI, Deepgram, ElevenLabs, AssemblyAI, Soniox, xAI ya da kendi sunucunu, kendi anahtarınla kullanabilirsin. O zaman sesin o şirkete gider ve Wordkeep bunu hep “Çevrim içi” yazarak gösterir. Anahtarların bilgisayarında, yalnızca senin okuyabildiğin bir dosyada durur.
 
@@ -107,7 +107,7 @@ Konuşma motoru [Voxtype](https://github.com/peteonrails/voxtype) paketin içind
 
 **Yenilikleri önce denemek için** `0.2.0-beta.1` gibi erken sürümler [sürümler sayfasında](../../releases). Yayımlanan dosyalar sonradan değiştirilemez.
 
-**Güncellemek için** yeni paketi aynı şekilde kur. **Kaldırmak için** `sudo apt remove wordkeep`. Geçmişin, isimlerin ve modellerin ev klasöründe kalır.
+**Güncellemeler** 0.1.0’dan sonra sistem güncellemeleriyle kendiliğinden gelir. O zamana kadar yeni paketi aynı şekilde kur. **Kaldırmak için** `sudo apt remove wordkeep`. Geçmişin, isimlerin ve modellerin ev klasöründe kalır.
 
 **Türkçe konuşacaksan** Ayarlar, Diller’den Türkçeyi seç. Wordkeep bilgisayarına en uygun modeli indirir. Modeller sayfasında başka bir model seçebilirsin; orada yalnızca Türkçe bilenler çıkar.
 
@@ -115,7 +115,7 @@ Kaynak kodundan çalıştırmak istersen [CONTRIBUTING.md](CONTRIBUTING.md#run-i
 
 ## Sırada ne var?
 
-Sistem güncellemeleriyle birlikte gelen güncellemeler, Fedora ve Arch paketleri. Ardından Türkçe konuşurken araya giren İngilizce kelimeleri daha iyi duymak ve bir isimden emin olamayınca Geçmiş’te “Bunu mu demek istedin?” diye sormak. Tüm liste [yol haritasında](docs/roadmap.md) (İngilizce).
+Fedora ve Arch paketleri. Ardından Türkçe konuşurken araya giren İngilizce kelimeleri daha iyi duymak ve bir isimden emin olamayınca Geçmiş’te “Bunu mu demek istedin?” diye sormak. Tüm liste [yol haritasında](docs/roadmap.md) (İngilizce).
 
 ### Nerede çalışıyor?
 

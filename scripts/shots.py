@@ -92,6 +92,8 @@ def window():
     if os.environ.get("GPU"):  # how another card looks
         pc = models.computer()
         models.computer = lambda: {**pc, "gpu": os.environ["GPU"]}
+    store.INSTALLED, store.updates = True, lambda: True  # as from the package, with a newer one waiting
+    store.update = lambda done: done("0.2.0")
     half = models.LOCAL[3].part  # a download that was stopped
     half.parent.mkdir(parents=True, exist_ok=True)
     with open(half, "wb") as f:

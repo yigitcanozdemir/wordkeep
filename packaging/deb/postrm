@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+# The key goes with the package, so the source must go too, or every update of the system would complain.
+if { [ "$1" = remove ] || [ "$1" = purge ]; } && [ -e /var/lib/wordkeep/source-added ]; then
+    rm -f /etc/apt/sources.list.d/wordkeep.sources /var/lib/wordkeep/source-added
+    rmdir /var/lib/wordkeep 2>/dev/null || true
+fi
