@@ -1,8 +1,11 @@
 name: checks
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
+  # Ubuntu and Debian change underneath us. Every Monday we see whether the package still installs.
+  schedule:
+    - cron: "17 5 * * 1"
 permissions:
   contents: read
 concurrency:
@@ -45,3 +48,15 @@ jobs:
         env:
           SYSTEM: ${{ matrix.system }}
         run: docker run --rm -v "$PWD:/w:ro" "$SYSTEM" sh -c 'sh /w/packaging/test-install.sh /w/dist/wordkeep_*_amd64.deb'
+  # The one check main asks for, so the list of systems can change without changing the repository's rules.
+  passed:
+    if: always()
+    needs: [test, lint, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [ "$RESULTS" = "success success success" ]

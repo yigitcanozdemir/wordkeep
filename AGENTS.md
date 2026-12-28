@@ -51,6 +51,7 @@ scripts/engine.py         # a second Voxtype and a virtual microphone: everythin
 - Branch from `main` (`feat/…`, `fix/…`, `docs/…`, `chore/…`), use Conventional Commits, and let the body say why. One change per pull request.
 - GitHub Actions are pinned to commit SHAs with read-only permissions. Keep it so.
 - A change to this file, `CLAUDE.md`, `.claude/` or `scripts/` can make an agent run commands. Review it like code.
+- A change people will notice gets a line under `## Unreleased` in `CHANGELOG.md`. Versions and releases: [CONTRIBUTING.md](CONTRIBUTING.md#releases).
 - Ask before publishing a release, changing repository settings, or deleting anything outside this repository.
 
 ## Decisions

@@ -23,7 +23,7 @@ from gi.repository import Gio, GLib
 
 import keep
 
-VERSION = "0.1.0"
+VERSION = "0.1.0-beta.1"
 HOMEPAGE = "https://github.com/yigitcanozdemir/wordkeep"
 HOME = Path.home()
 PACKAGE = Path("/usr/lib/wordkeep")

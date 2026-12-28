@@ -24,5 +24,5 @@ The package carries the tested Voxtype in its own folder, so it never clashes wi
 ## What follows from it
 
 - Inside a package, the system updates Wordkeep and the engine together. The app only says that an update is there.
-- A release is built by GitHub Actions from a tag, after `check.sh`. The workflow may only read, so the maintainer makes the draft with `packaging/draft-release.sh` and publishes it. `engine.py` runs on a computer with a model before the tag.
+- A release is built by GitHub Actions from a tag, after `check.sh`. The workflow signs what it built but cannot change the repository, so the maintainer makes the draft with `packaging/draft-release.sh` and publishes it. `engine.py` runs on a computer with a model before the tag.
 - We need a signing key, kept outside the repository.

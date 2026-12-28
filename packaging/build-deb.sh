@@ -4,6 +4,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' app/store.py)
+# For apt, 0.2.0~beta.1 comes before 0.2.0. The file keeps the dash, because GitHub renames a "~".
+system_version=$(echo "$version" | tr - '~')
 from=https://github.com/peteonrails/voxtype/releases/download
 engine=${1:-dist/engine}
 mkdir -p dist "$engine"
@@ -37,7 +39,7 @@ put 644 LICENSE "$share/doc/wordkeep/copyright"
 for f in licenses/*; do put 644 "$f" "$share/doc/wordkeep/$f"; done
 mkdir -p "$root/DEBIAN"
 size=$(du -sk "$root" | cut -f1)
-sed -e "s/@VERSION@/$version/" -e "s/@SIZE@/$size/" packaging/deb/control > "$root/DEBIAN/control"
+sed -e "s/@VERSION@/$system_version/" -e "s/@SIZE@/$size/" packaging/deb/control > "$root/DEBIAN/control"
 put 755 packaging/deb/postinst "$root/DEBIAN/postinst"
 deb=dist/wordkeep_${version}_amd64.deb
 dpkg-deb --root-owner-group -Zzstd --build "$root" "$deb"
