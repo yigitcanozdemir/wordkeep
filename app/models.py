@@ -240,7 +240,7 @@ def _can_release():
 
 def released(text, on):
     """The settings with or without our line. `voxtype config set` does not know this one yet. A line of the person's own stays."""
-    text = re.sub(rf"^{re.escape(OURS)}\n", "", text.rstrip("\n") + "\n", flags=re.M)
+    text = re.sub(rf"^[ \t]*{re.escape(OURS)}[ \t]*\n", "", text.rstrip("\n") + "\n", flags=re.M)
     if not on or "gpu_release" in tomllib.loads(text).get("inference", {}):
         return text
     if re.search(r"^\s*\[\s*inference\s*\]", text, re.M):

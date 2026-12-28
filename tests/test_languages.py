@@ -303,7 +303,8 @@ class Resting(Base):
             self.assertEqual(c["inference"]["gpu_release"], "idle")
             self.assertEqual({**c, "inference": 0}, {**tomllib.loads(text), "inference": 0})
             self.assertEqual(models.released(on, True), on)
-            self.assertNotIn("gpu_release", tomllib.loads(models.released(on, False)).get("inference", {}))
+            for ours in (on, on.replace(models.OURS, f"  {models.OURS} ")):  # also after a formatter
+                self.assertNotIn("gpu_release", tomllib.loads(models.released(ours, False)).get("inference", {}))
         theirs = '[inference]\ngpu_release = "never"\n'
         self.assertEqual((models.released(theirs, True), models.released(theirs, False)), (theirs, theirs))
 
