@@ -18,11 +18,14 @@ def now():
     """(the folder of the speech models, bytes free there), or (that folder, None) when its disk is not connected."""
     real = Path(os.path.realpath(models.MODELS))
     at = real
-    if models.MODELS.is_symlink() and not real.exists():
+    try:
+        if models.MODELS.is_symlink() and not real.exists():
+            return real, None
+        while not at.exists():
+            at = at.parent
+        return real, shutil.disk_usage(at).free
+    except OSError:  # a disk that does not answer
         return real, None
-    while not at.exists():
-        at = at.parent
-    return real, shutil.disk_usage(at).free
 
 
 def short(path):

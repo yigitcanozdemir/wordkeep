@@ -129,17 +129,50 @@ class Talking(unittest.TestCase):
 
 
 class FirstStart(unittest.TestCase):
+    def setUp(self):
+        store.PREFS.parent.mkdir(parents=True, exist_ok=True)
+
     def test_what_fits_beside_the_speech_model(self):
         for gb, titles in ((0, ["Qwen3.5 2B"]), (6, ["Qwen3.5 4B", "Ministral 3 3B", "Qwen3.5 2B"]), (24, ["Gemma 4 E4B", "Qwen3.5 4B", "Ministral 3 3B", "Qwen3.5 2B"])):
             self.assertEqual([m.title for m in tidy.fits({"vram": gb * 2**30})], titles)
 
-    def test_a_choice_made_during_the_download_stays_and_the_end_is_always_told(self):
-        for ok, kind, used in ((True, "rules", True), (True, "ollama", False), (False, "rules", False)):
-            said = []
-            with mock.patch.object(tidy, "Download", lambda m, done, ok=ok: done(ok, "")), mock.patch.object(tidy, "PROGRAM", Path("/none")), \
-                    mock.patch.object(tidy.models, "tidy", return_value={"kind": kind}), mock.patch.object(tidy, "use", side_effect=lambda m, done: done(True, "")) as use:
-                tidy.get(tidy.MODELS[0], lambda *how: said.append(how))
-            self.assertEqual((use.called, said), (used, [(used, "")]))
+    def get(self, during_download=lambda: None, ok=True, during_start=lambda: None):
+        """Gets a model while the person does something else. Returns what was started and what was said."""
+        started, said = [], []
+        with mock.patch.object(tidy, "Download", lambda _m, done: (during_download(), done(ok, "" if ok else "no"))), mock.patch.object(tidy, "PROGRAM", Path("/none")), \
+                mock.patch.object(tidy, "start", side_effect=lambda m: started.append(m) or during_start() or True), mock.patch.object(tidy, "stop", return_value=True), \
+                mock.patch.object(tidy.models, "let_go"), mock.patch.object(tidy.models, "background", lambda work, done: done(*work())):
+            tidy.get(tidy.MODELS[0], lambda *how: said.append(how))
+        return started, said
+
+    def test_the_model_is_used_when_it_is_here(self):
+        store.set_pref("cleanup", {"kind": "rules"})
+        self.assertEqual(self.get(), ([tidy.MODELS[0]], [(True, "")]))
+        self.assertEqual(store.prefs()["cleanup"]["model"], tidy.MODELS[0].name)
+
+    def test_a_download_that_failed_is_still_wanted(self):
+        self.assertEqual(self.get(ok=False), ([], [(False, "no")]))
+        self.assertIs(tidy.wanted(), tidy.MODELS[0])
+
+    def test_a_choice_made_meanwhile_stays(self):
+        other = {"kind": "ollama", "model": "x"}
+        self.assertEqual(self.get(during_download=lambda: tidy.choose(other)), ([], [(False, "")]))
+        self.assertEqual(store.prefs()["cleanup"], other)
+        late = threading.Thread(target=tidy.choose, args=(other,))  # it waits for the switch that is going on, and comes last
+        self.get(during_start=lambda: late.start() or time.sleep(.05))
+        late.join()
+        self.assertEqual((store.prefs()["cleanup"], tidy.wanted()), (other, None))
+
+    def test_a_model_from_an_earlier_install_is_not_downloaded_again(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(tidy, "PROGRAM", Path(d) / "none"), mock.patch.object(tidy, "install_engine") as engine, \
+                mock.patch.object(tidy, "fetch") as fetch, mock.patch.object(tidy.GLib, "idle_add", lambda f: f()):
+            m = tidy.Model("A", "", "", "", "a/b", "c", "a.gguf", 1, "")
+            m.file = Path(d) / "a.gguf"
+            m.file.touch()
+            ended = threading.Event()
+            tidy.Download(m, lambda *_: ended.set())
+            self.assertTrue(ended.wait(5))
+        self.assertEqual((engine.called, fetch.called), (True, False))
 
 
 class Engine(unittest.TestCase):

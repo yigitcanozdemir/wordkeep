@@ -124,6 +124,10 @@ class Move(unittest.TestCase):
         self.assertIsNone(place.now()[1])
         self.assertFalse(self.move(self.base)[0])
 
+    def test_a_disk_that_does_not_answer(self):
+        with mock.patch.object(place.shutil, "disk_usage", side_effect=OSError("input/output error")):
+            self.assertEqual(place.now(), (Path(os.path.realpath(self.links["speech"])), None))
+
     def test_not_into_itself(self):
         self.assertFalse(self.move(self.links["speech"] / "deep")[0])
 

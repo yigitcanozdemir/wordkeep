@@ -219,21 +219,10 @@ class WelcomePage(Gtk.Box):
             self.ready = True
             self.next_button.set_sensitive(True)
             if self.tidy:
-                self.get_tidy(self.tidy)
+                if not self.tidy.installed:
+                    self.line.append(label(tr("{model} is on its way too. Until it is here, simple rules tidy your text.", model=self.tidy.title), "sub", "small", wrap=True))
+                self.win.get_tidy(self.tidy)
         start.switch_on(started)
-
-    def get_tidy(self, m):
-        """The clean-up model comes last and nobody waits for it: until it is here, simple rules tidy."""
-        app = self.win.get_application()
-        app.hold()  # it is downloaded and put to use also when the window is closed
-
-        def done(ok, message):
-            app.release()
-            if app.win and (ok or message):
-                app.win.say(tr("{model} is in use", model=m.title) if ok else message)
-        if not m.installed:
-            self.line.append(label(tr("{model} is on its way too. Until it is here, simple rules tidy your text.", model=m.title), "sub", "small", wrap=True))
-        tidy.get(m, done)
 
     def finish(self):
         names = self.words.all()
