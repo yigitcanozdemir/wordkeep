@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.2 (2026-12-28)
 
 - Dictations that follow each other start faster: on a graphics card Cohere stays loaded for five minutes after you last talk, then frees the memory
 - Less work for laptops: text is tidied sooner, the bar draws itself less often, and the speech model keeps loading quickly after you played a game
