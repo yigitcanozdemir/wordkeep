@@ -282,7 +282,7 @@ try:
     (RUN / "voxtype/state").write_text("recording")
     time.sleep(1.2)
     shell("let e=Main.extensionManager.lookup('wordkeep@wordkeep.local').stateObj;"
-          "for(let i=0;i<30;i++)e._level(JSON.stringify({peak:Math.abs(Math.sin(i/3))*0.5*((i*7%5)+1)/5}))")
+          "for(let i=0;i<30;i++)e._level(Math.abs(Math.sin(i/3))*0.5*((i*7%5)+1)/5)")
     shot("overlay")
 finally:
     desktop.terminate()

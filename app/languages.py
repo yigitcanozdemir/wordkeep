@@ -34,7 +34,7 @@ def best(code, pc):
     first = next((m for m in fits if m.name == usual), None)
     if first:
         return first
-    strong, some = pc["vram"] >= 4 * 2**30, pc["vram"] >= 2 * 2**30
+    strong, some = models.has(pc, 4), models.has(pc, 2)
     if code == "tr" and some:  # fewer mistakes than Qwen3-ASR in recordings of a person, most of all when they talk fast
         return next(m for m in fits if m.name == "large-v3-turbo")
     order = ("gguf", "parakeet", "whisper") if some else ("parakeet", "whisper")

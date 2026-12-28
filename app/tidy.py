@@ -62,17 +62,17 @@ MODELS = [
 ]
 
 
+BESIDE = 3.5 * 10**9  # Cohere 2.0 takes 2.4 GB, and the desktop and what a model needs to work the rest
+
+
 def best(pc):
-    """The one to suggest. The speech model needs about 3 GB beside it."""
-    if pc["vram"] >= 8 * 2**30:
-        return MODELS[0]
-    return next(m for m in MODELS if m.title == "Qwen3.5 4B") if pc["vram"] >= 6 * 2**30 else None
+    """The one to suggest: the first of the two good ones that fits beside the speech model. None is the simple rules."""
+    return next((m for m in MODELS[:2] if m.size + BESIDE <= pc["vram"]), None)
 
 
 def fits(pc):
     """What to offer at the first start, the best one first. The smallest works on any computer."""
-    first = best(pc)
-    return sorted((m for m in MODELS if m in (first, MODELS[-1]) or m.size + 3 * 10**9 <= pc["vram"]), key=lambda m: m is not first)
+    return [m for m in MODELS if m is MODELS[-1] or m.size + BESIDE <= pc["vram"]]
 
 
 def model(name):

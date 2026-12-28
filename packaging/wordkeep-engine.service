@@ -18,6 +18,9 @@ RuntimeDirectory=voxtype
 RuntimeDirectoryMode=0700
 UMask=0077
 Environment=DISABLE_RTKIT=1
+# The graphics driver prepares itself for a model once, which takes seconds. In its usual place games push that out again.
+Environment=__GL_SHADER_DISK_CACHE_PATH=%h/.cache/wordkeep __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1
+ExecStartPre=-/bin/mkdir -p -m 700 %h/.cache/wordkeep
 
 [Install]
 WantedBy=graphical-session.target

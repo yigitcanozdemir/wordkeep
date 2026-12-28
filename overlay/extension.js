@@ -26,6 +26,7 @@ const BRIDGE = program('voxtype-audio-bridge');
 const BARS = 18;
 const BAR_MAX = 26;
 const FROM_BOTTOM = 72;
+const EVERY = 50000;  // microseconds between two steps of the wave. The sound comes in a hundred times a second
 const WORDS = {
     en: {
         no_speech: 'No speech heard', no_input: 'Microphone is silent', error: 'Transcription failed',
@@ -305,12 +306,18 @@ export default class DictationPill extends Extension {
         }
         this._cancellable = new Gio.Cancellable();
         const lines = new Gio.DataInputStream({base_stream: this._bridge.get_stdout_pipe()});
+        let peak = 0, last = 0;
         const next = () => lines.read_line_async(GLib.PRIORITY_DEFAULT, this._cancellable, (s, r) => {
             try {
                 const [line] = s.read_line_finish_utf8(r);
                 if (line === null)
                     return;
-                this._level(line);
+                peak = Math.max(peak, this._peak(line));
+                const now = GLib.get_monotonic_time();
+                if (now - last >= EVERY) {
+                    this._level(peak);
+                    [peak, last] = [0, now];
+                }
                 next();
             } catch {
                 // Cancelled, or the bridge ended.
@@ -319,17 +326,19 @@ export default class DictationPill extends Extension {
         next();
     }
 
-    _level(line) {
-        let peak;
+    _peak(line) {
         try {
-            const frame = JSON.parse(line);
-            peak = frame.peak ?? frame.rms;
+            const {peak, rms} = JSON.parse(line);
+            return Math.abs(peak ?? rms) || 0;
         } catch {
-            return;
+            return 0;
         }
-        if (typeof peak !== 'number' || !this._pill)
+    }
+
+    _level(peak) {
+        if (!this._pill)
             return;
-        this._levels.push(Math.min(1, Math.sqrt(Math.abs(peak)) * 1.3));
+        this._levels.push(Math.min(1, Math.sqrt(peak) * 1.3));
         this._levels.shift();
         this._bars.forEach((bar, i) => {
             bar.height = Math.max(4, Math.round(this._levels[i] * BAR_MAX));

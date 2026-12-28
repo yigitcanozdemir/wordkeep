@@ -195,11 +195,16 @@ def memory(pc):
     return now
 
 
+def has(pc, gb):
+    """Is this a card sold with that much memory? Cards report a little less: 6141 MiB on one of 6 GB."""
+    return pc["vram"] >= gb * .95 * 2**30
+
+
 def suggested(pc):
-    """The name of the model to start with. The clean-up model needs about 4 GB of its own."""
-    if pc["vram"] >= 6 * 2**30:
+    """The name of the model to start with."""
+    if has(pc, 6):
         return "cohere-transcribe-2.0-Q8_0.gguf"
-    if pc["vram"] >= 2 * 2**30 or (pc["cores"] >= 8 and pc["ram"] >= 7 * 10**9):
+    if has(pc, 2) or (pc["cores"] >= 8 and pc["ram"] >= 7 * 10**9):
         return "cohere-transcribe-2.0-nano-Q8_0.gguf"
     return "small.en" if pc["cores"] >= 4 else "base.en"
 
