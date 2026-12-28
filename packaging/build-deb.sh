@@ -26,6 +26,7 @@ grep -v '^#' packaging/engine.sha256 | while read -r _sum file; do
     put 755 "$engine/$file" "$lib/engine/voxtype-${file#voxtype-*-linux-x86_64-}"
 done
 put 755 packaging/engine.sh "$lib/engine/voxtype"
+for tool in wl-copy wl-paste; do put 755 packaging/clipboard.sh "$lib/engine/clipboard/$tool"; done
 put 755 packaging/wordkeep.sh "$root/usr/bin/wordkeep"
 put 644 packaging/wordkeep-engine.service "$root/usr/lib/systemd/user/wordkeep-engine.service"
 put 644 packaging/70-wordkeep.rules "$root/usr/lib/udev/rules.d/70-wordkeep.rules"

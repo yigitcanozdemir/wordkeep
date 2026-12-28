@@ -592,14 +592,60 @@ def shortcut_taken(accel, what=TALK):
     return None
 
 
+def _shell():
+    """GNOME Shell's settings, or None on another desktop. Asking for settings that are not installed would end the program."""
+    source = Gio.SettingsSchemaSource.get_default()
+    return Gio.Settings.new("org.gnome.shell") if source and source.lookup("org.gnome.shell", True) else None
+
+
 def overlay_on():
-    return OVERLAY in Gio.Settings.new("org.gnome.shell").get_strv("enabled-extensions")
+    s = _shell()
+    return bool(s) and OVERLAY in s.get_strv("enabled-extensions")
 
 
 def set_overlay(on):
-    s = Gio.Settings.new("org.gnome.shell")
+    """False when the desktop does not take it, for example because it is locked."""
+    s = _shell()
+    if not s:
+        return False
     now = [x for x in s.get_strv("enabled-extensions") if x != OVERLAY]
-    s.set_strv("enabled-extensions", now + ([OVERLAY] if on else []))
+    return s.set_strv("enabled-extensions", now + ([OVERLAY] if on else []))
+
+
+def _call(name, path, interface, method, args, wait, done):
+    """Asks a part of the desktop. done(answer, None) or done(None, error)"""
+    def said(bus, result):
+        try:
+            answer = bus.call_finish(result).unpack()
+        except GLib.Error as e:
+            done(None, e)
+        else:
+            done(answer, None)
+
+    def ready(_source, result):
+        try:
+            bus = Gio.bus_get_finish(result)
+        except GLib.Error as e:
+            done(None, e)
+        else:
+            bus.call(name, path, interface, method, args, None, Gio.DBusCallFlags.NO_AUTO_START, wait, None, said)
+    Gio.bus_get(Gio.BusType.SESSION, None, ready)
+
+
+def bar_waits(done):
+    """Is the bar switched on, but not known to GNOME yet? It looks for new extensions only when the person logs in. done(yes or no)
+    On another desktop, or without an answer, there is nothing to ask for."""
+    if overlay_on():
+        _call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "GetExtensionInfo", GLib.Variant("(s)", (OVERLAY,)), 5000,
+              lambda answer, _error: done(answer is not None and not answer[0] and overlay_on()))  # it may be off by now
+    else:
+        done(False)
+
+
+def log_out(failed):
+    """GNOME's own question about logging out, which also names apps with unsaved work. It may stay open for as long as the person likes."""
+    _call("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager", "Logout", GLib.Variant("(u)", (0,)), GLib.MAXINT,
+          lambda _answer, error: failed() if error and "cancel" not in error.message.lower() else None)
 
 
 def prefs():

@@ -343,6 +343,9 @@
   "Type a name, then Enter": "Bir isim yaz ve Enter’a bas",
   "A name you say often": "Sık söylediğin bir isim",
   "Try again": "Tekrar dene",
+  "Log out once, and a small bar shows when Wordkeep is listening": "Oturumu bir kez kapatıp aç, Wordkeep dinlerken küçük bir çubuk görünsün",
+  "Log out": "Oturumu kapat",
+  "Log out from the menu of your system": "Oturumu sistem menüsünden kapat",
   "Ready. The small bar that shows it is listening appears after you next log in.": "Hazır. Dinlediğini gösteren küçük çubuk, bir sonraki oturum açışında görünür.",
 
   "Arabic": "Arapça", "Bulgarian": "Bulgarca", "Czech": "Çekçe", "Danish": "Danca", "German": "Almanca", "Greek": "Yunanca",
