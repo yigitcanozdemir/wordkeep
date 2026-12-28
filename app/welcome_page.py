@@ -135,7 +135,7 @@ class WelcomePage(Gtk.Box):
         def tell(part):
             if part - self.moving > .01:
                 self.moving = part
-                GLib.idle_add(lambda: self.check() and False)
+                GLib.idle_add(lambda: self.where.set_text(tr("Moving, {part}%", part=int(part * 100))) and False)
 
         def end(ok, message):
             self.moving = None

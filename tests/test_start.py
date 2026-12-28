@@ -55,6 +55,13 @@ class FirstStart(unittest.TestCase):
             start.write_settings("cohere", "a-model.gguf")
             self.assertEqual((store.config()["cohere"]["on_demand_loading"], store.rests(), store.prefs()["rested"]), (rests, rests, noted))
 
+    def test_an_online_choice_of_an_earlier_install_does_not_come_back(self):
+        store.PREFS.parent.mkdir(parents=True, exist_ok=True)
+        store.PREFS.write_text('{"cleanup": {"kind": "online", "service": "groq", "model": "x"}, "wanted": "old.gguf", "look": "black"}')
+        start.write_settings("cohere", "a-model.gguf")
+        now = store.prefs()
+        self.assertEqual((now["cleanup"], now["wanted"], now["look"]), ({"kind": "rules"}, None, "black"))
+
     def test_nothing_that_exists_is_overwritten(self):
         store.CONFIG.parent.mkdir(parents=True, exist_ok=True)
         store.CONFIG.write_text('engine = "whisper"')

@@ -3,6 +3,7 @@ import json
 
 import models
 import store
+import tidy
 
 KEYS = "<Control>space"  # one hand, easy to remember. Super+Space already changes the keyboard language in GNOME
 
@@ -75,9 +76,10 @@ def write_settings(engine, model, code="en"):
     store.CONFIG.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if not store.TERMS.exists():
         store.write(store.TERMS, "# One name a line. After = come the ways it is misheard, with commas between.\n")
-    if "cleanup" not in store.prefs():
-        store.set_pref("cleanup", {"kind": "rules"})
     if not store.CONFIG.exists():
+        # Also over a choice from an earlier install: it could be an online service, and that is not what was picked now.
+        store.set_pref("cleanup", {"kind": "rules"})
+        store.set_pref("wanted", None)
         if not store.set_languages([code], code):  # also for English: an earlier try may have left another one
             return False
         rests = store.prefs().get("free_memory") is not False
@@ -109,6 +111,8 @@ def show_bar():
 def switch_on(done):
     """Starts the engine now and at every login. When it does not start, the settings go again, so the next start asks once more."""
     def work():
+        if _made and tidy.UNIT.exists():
+            tidy.stop()  # a clean-up model of an earlier install. The one picked now starts later
         ok, why = models.start_engine()
         if not ok and _made and store.CONFIG.exists() and store.CONFIG.read_text(encoding="utf-8") == _made[-1]:
             store.CONFIG.unlink()  # only what we wrote, and nobody changed
