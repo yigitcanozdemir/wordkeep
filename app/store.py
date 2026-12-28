@@ -602,36 +602,40 @@ def set_overlay(on):
     s.set_strv("enabled-extensions", now + ([OVERLAY] if on else []))
 
 
-def bar_waits(done):
-    """Is the bar switched on, but not known to GNOME yet? It looks for new extensions only when the person logs in. done(yes or no)"""
+def _call(name, path, interface, method, args, wait, done):
+    """Asks a part of the desktop. done(answer, None) or done(None, error)"""
     def said(bus, result):
         try:
-            done(not bus.call_finish(result).unpack()[0])
-        except GLib.Error:
-            done(False)  # another desktop, or no answer: nothing to ask for
-    try:
-        if not overlay_on():
-            done(False)
-            return
-        Gio.bus_get_sync(Gio.BusType.SESSION).call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "GetExtensionInfo",
-                                                   GLib.Variant("(s)", (OVERLAY,)), None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None, said)
-    except GLib.Error:
+            answer = bus.call_finish(result).unpack()
+        except GLib.Error as e:
+            done(None, e)
+        else:
+            done(answer, None)
+
+    def ready(_source, result):
+        try:
+            bus = Gio.bus_get_finish(result)
+        except GLib.Error as e:
+            done(None, e)
+        else:
+            bus.call(name, path, interface, method, args, None, Gio.DBusCallFlags.NO_AUTO_START, wait, None, said)
+    Gio.bus_get(Gio.BusType.SESSION, None, ready)
+
+
+def bar_waits(done):
+    """Is the bar switched on, but not known to GNOME yet? It looks for new extensions only when the person logs in. done(yes or no)
+    On another desktop, or without an answer, there is nothing to ask for."""
+    if overlay_on():
+        _call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "GetExtensionInfo", GLib.Variant("(s)", (OVERLAY,)), 5000,
+              lambda answer, _error: done(answer is not None and not answer[0]))
+    else:
         done(False)
 
 
 def log_out(failed):
-    """GNOME's own question about logging out, which also names apps with unsaved work."""
-    def said(bus, result):
-        try:
-            bus.call_finish(result)
-        except GLib.Error as e:
-            if "cancel" not in e.message.lower():
-                failed()
-    try:
-        Gio.bus_get_sync(Gio.BusType.SESSION).call("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager", "Logout",
-                                                   GLib.Variant("(u)", (0,)), None, Gio.DBusCallFlags.NO_AUTO_START, -1, None, said)
-    except GLib.Error:
-        failed()
+    """GNOME's own question about logging out, which also names apps with unsaved work. It may stay open for as long as the person likes."""
+    _call("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager", "Logout", GLib.Variant("(u)", (0,)), GLib.MAXINT,
+          lambda _answer, error: failed() if error and "cancel" not in error.message.lower() else None)
 
 
 def prefs():

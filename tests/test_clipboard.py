@@ -11,6 +11,7 @@ echo "$@" >> "$BOX/asked"
 case "$*" in
     *-i) cat > "$BOX/clip" ;;
     *TARGETS) [ -e "$BOX/clip" ] || { echo "Error: target TARGETS not available" >&2; exit 1; }; printf 'TIMESTAMP\\nTARGETS\\n%s\\n' "${HAS:-UTF8_STRING}" ;;
+    *"${LACKS:-nothing}"*) echo "Error: target $LACKS not available" >&2; exit 1 ;;
     *) cat "$BOX/clip" ;;
 esac
 """
@@ -48,6 +49,19 @@ class Clipboard(unittest.TestCase):
 
     def test_an_empty_clipboard_says_what_the_engine_knows(self):
         self.assertEqual(self.call("wl-paste", "--list-types"), (1, "", "Nothing is copied\n"))
+
+    def test_text_under_another_name_is_not_an_empty_clipboard(self):
+        self.call("wl-copy", "--type", "text/plain", said="theirs")
+        read = ("--no-newline", "--type", "text/plain")
+        self.assertEqual(self.call("wl-paste", *read, HAS="text/plain", LACKS="UTF8_STRING")[:2], (0, "theirs"))
+        self.assertEqual(self.call("wl-paste", *read, HAS="odd", LACKS="-o -t")[1], "real --no-newline --type text/plain\n")  # there is something, so it is never called empty
+        self.assertEqual(self.call("wl-paste", "--list-types", HAS="odd")[1], "real --list-types\n")
+
+    def test_half_a_text_is_never_handed_out(self):
+        (self.box / "cat").write_text("#!/bin/sh\nhead -c 3\nexit 1\n")  # as on a full disk
+        (self.box / "cat").chmod(0o755)
+        self.assertEqual(self.call("wl-copy", "--type", "text/plain", said="my words")[0], 1)
+        self.assertFalse((self.box / "asked").exists())
 
     def test_when_it_fails_the_real_one_gets_the_same_text(self):
         self.assertEqual(self.call("wl-copy", "--type", "text/plain", said="my words", BROKEN="1")[0], 0)
