@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dictations that follow each other start faster: on a graphics card Cohere stays loaded for five minutes after you last talk, then frees the memory
 - Less work for laptops: text is tidied sooner, the bar draws itself less often, and the speech model keeps loading quickly after you played a game
 - Better suggestions for cards with 6 and 8 GB: a tidying model is suggested only when it fits beside the speech model
 - Pasting no longer takes the focus for a moment, which made browsers flicker and showed an "Unknown" app in the dock

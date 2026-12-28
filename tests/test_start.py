@@ -48,11 +48,28 @@ class FirstStart(unittest.TestCase):
         self.assertTrue(start.models.keeps_recordings(c))
         self.assertEqual(c["output"]["notification"], {"on_transcription": False, "on_no_speech": False})  # no message for every dictation
 
+    def test_cohere_stays_a_while_on_a_card(self):
+        store.set_pref("free_memory", None)
+        with mock.patch.object(start.models, "_pc", {"vram": 6141 * 2**20}):
+            start.write_settings("cohere", "a-model.gguf")
+            c = store.config()
+            self.assertEqual((c["cohere"]["on_demand_loading"], c["inference"]["gpu_release"]), (False, "idle"))
+            # settings from before that catch up, and those of somebody who chose the old way
+            text = store.CONFIG.read_text().replace("on_demand_loading = false", "on_demand_loading = true").replace(start.models.OURS, "")
+            store.CONFIG.write_text(text)
+            for rested, changes in (({"cohere": None}, [("cohere.on_demand_loading", "false"), (start.models.RELEASE, "idle")]), ({}, None)):
+                store.set_pref("rested", rested)
+                with mock.patch.object(start.models, "_applied", return_value=(True, "")) as applied, mock.patch.object(store, "state", return_value="idle"), \
+                        mock.patch.object(start.models, "background", lambda work, done: done(*work())):
+                    start.models.catch_up(lambda *_: None)
+                self.assertEqual(applied.call_args[0][0] if applied.called else None, changes)
+
     def test_memory_is_free_between_dictations_unless_they_said_no(self):
         for said, rests, noted in ((None, True, {"cohere": None}), (False, False, {})):
             store.CONFIG.unlink(missing_ok=True)
             store.set_pref("free_memory", said)
-            start.write_settings("cohere", "a-model.gguf")
+            with mock.patch.object(start.models, "_pc", {"vram": 0}):
+                start.write_settings("cohere", "a-model.gguf")
             self.assertEqual((store.config()["cohere"]["on_demand_loading"], store.rests(), store.prefs()["rested"]), (rests, rests, noted))
 
     def test_an_online_choice_of_an_earlier_install_does_not_come_back(self):

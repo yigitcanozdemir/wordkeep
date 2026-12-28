@@ -243,6 +243,18 @@ def tests(home, run, wav, address):
     check("frees the memory between dictations and still hears the words", ok and min(right(text, SAID), right(again, SAID)) >= .95 and after[where] < before[where] / 2, why or f"{before[where]} MB before, {after[where]} MB after")
     models._apply([(f"{m.engine}.on_demand_loading", None)], False)
 
+    # five more minutes in the memory, here 15 seconds. They have to be longer than the recording
+    cohere = next((x for x in have if x.engine == "cohere"), None)
+    if cohere and before[0]:
+        ok, why = models._apply([("engine", "cohere"), ("cohere.model", cohere.name), *models.rest("cohere", store.config())], False)
+        conf.write_text(conf.read_text().replace(models.OURS, f"{models.OURS}\ngpu_idle_secs = 15"))
+        ok = ok and models._restart()
+        text, stays = dictate(wav, 11)[1], held()[0]
+        time.sleep(17)
+        gone, again = held()[0], dictate(wav, 11)[1]
+        check("keeps Cohere a while after a dictation, then frees the memory", ok and min(right(text, SAID), right(again, SAID)) >= .95 and stays > 300 and gone < stays / 4, why or f"{stays} MB, then {gone} MB")
+        models._apply([("engine", m.engine), (f"{m.engine}.model", m.name), ("cohere.on_demand_loading", None), (models.RELEASE, None)], False)
+
     # an online service, with a wrong and a right key
     own = next(o for o in models.ONLINE if o.id == "custom")
 
