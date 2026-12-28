@@ -43,6 +43,7 @@ HISTORY = HOME / ".local/share/voxtype/history"
 CONFIG = HOME / ".config/voxtype/config.toml"
 TERMS = HOME / ".config/voxtype/terms.txt"
 INSTALLED = Path(__file__).resolve().is_relative_to(PACKAGE)  # also beside a Voxtype of the person's own
+SOURCE = Path("/etc/apt/sources.list.d/wordkeep.sources")
 CLEANUP = str(PACKAGE / "cleanup/cleanup.py") if INSTALLED else "~/.config/voxtype/cleanup.py"
 # The microphone is set here: in the person's own service, or beside the packaged one, which updates replace.
 UNIT = HOME / ".config/systemd/user/wordkeep-engine.service.d/microphone.conf" if OURS else HOME / ".config/systemd/user/voxtype.service"
@@ -100,20 +101,34 @@ def newer(policy):
     return offered.replace("~", "-") if there and offered and "(none)" not in (there, offered) and there != offered else None
 
 
+def updates():
+    """Does the system bring new versions? The early ones before the first stable release came without a source, and a person can switch it off."""
+    try:
+        return INSTALLED and not re.search(r"^Enabled:\s*no", SOURCE.read_text(encoding="utf-8"), re.M | re.I)
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def update(done):
     """Is a newer Wordkeep waiting? Only reads what the system already knows, so nothing goes online. done(version or None)."""
-    if not INSTALLED or not shutil.which("apt-cache"):
+    if not updates():
         done(None)
         return
     run(["env", "LC_ALL=C", "apt-cache", "policy", "wordkeep"], lambda ok, out: done(newer(out) if ok else None))
 
 
-def updater():
-    """The system's own updates window, as a command. None when there is none we know."""
-    for args in (["update-manager"], ["gnome-software", "--mode=updates"]):
-        if shutil.which(args[0]):
-            return args
-    return None
+def open_updates(failed):
+    """The system's own updates window. failed() when there is none we know, or it did not work."""
+    args = next((a for a in (["update-manager"], ["gnome-software", "--mode=updates"]) if shutil.which(a[0])), None)
+
+    def work():
+        try:  # it may stay open for as long as the person likes
+            ok = args and subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+        except OSError:
+            ok = False
+        if not ok:
+            GLib.idle_add(lambda: failed() and False)
+    threading.Thread(target=work, daemon=True).start()
 
 
 def watch(path, act):

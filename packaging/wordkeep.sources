@@ -1,7 +1,7 @@
 # Where Wordkeep's updates come from. Your system asks here together with its own updates.
-# To stop that, add a line that says: Enabled: no
+# To stop that, delete this file or add a line that says: Enabled: no
 Types: deb
-URIs: https://github.com/yigitcanozdemir/wordkeep/releases/latest/download
-Suites: ./
+URIs: https://github.com/yigitcanozdemir/wordkeep/releases
+Suites: latest/download/
 Architectures: amd64
 Signed-By: /usr/share/keyrings/wordkeep.asc

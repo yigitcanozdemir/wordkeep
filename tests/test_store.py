@@ -29,6 +29,12 @@ class Updates(unittest.TestCase):
         seen = []
         with mock.patch.object(s, "run") as run:
             s.update(seen.append)
+            with mock.patch.object(s, "INSTALLED", True), mock.patch.object(s, "SOURCE", Path(_home.name) / "wordkeep.sources"):
+                self.assertFalse(s.updates())
+                s.SOURCE.write_text("Types: deb\n")
+                self.assertTrue(s.updates())
+                s.SOURCE.write_text("Types: deb\nEnabled: no\n")
+                self.assertFalse(s.updates())
         run.assert_not_called()
         self.assertEqual(seen, [None])
 

@@ -39,14 +39,15 @@ put 644 LICENSE "$share/doc/wordkeep/copyright"
 for f in licenses/*; do put 644 "$f" "$share/doc/wordkeep/$f"; done
 mkdir -p "$root/DEBIAN"
 # Updates come from the newest stable release. Before the first one there is nothing at that address, and apt would complain every day.
-if [ -f packaging/wordkeep.asc ] && grep -q 'type="stable"' packaging/$id.metainfo.xml; then
+if grep -q 'type="stable"' packaging/$id.metainfo.xml; then
+    [ -f packaging/wordkeep.asc ] || { echo "A stable version needs packaging/wordkeep.asc, or nobody gets updates" >&2; exit 1; }
     put 644 packaging/wordkeep.asc "$share/keyrings/wordkeep.asc"
-    put 644 packaging/wordkeep.sources "$root/etc/apt/sources.list.d/wordkeep.sources"
-    echo /etc/apt/sources.list.d/wordkeep.sources > "$root/DEBIAN/conffiles"
+    put 644 packaging/wordkeep.sources "$lib/wordkeep.sources"
 fi
 size=$(du -sk "$root" | cut -f1)
 sed -e "s/@VERSION@/$system_version/" -e "s/@SIZE@/$size/" packaging/deb/control > "$root/DEBIAN/control"
 put 755 packaging/deb/postinst "$root/DEBIAN/postinst"
+put 755 packaging/deb/postrm "$root/DEBIAN/postrm"
 deb=dist/wordkeep_${version}_amd64.deb
 dpkg-deb --root-owner-group -Zzstd --build "$root" "$deb"
 echo "$deb"

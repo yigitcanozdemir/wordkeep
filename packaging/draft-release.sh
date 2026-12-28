@@ -18,10 +18,9 @@ early=
 case $tag in
     *-*) early=--prerelease ;;
     *)
-        [ -f packaging/wordkeep.asc ] || { echo "A stable version needs packaging/wordkeep.asc, or nobody gets updates" >&2; exit 1; }
         dpkg-deb --fsys-tarfile "$work"/package/*.deb | tar -xO ./usr/share/keyrings/wordkeep.asc | cmp - packaging/wordkeep.asc
         key=$(gpg --show-keys --with-colons packaging/wordkeep.asc | sed -n 's/^fpr:*\([0-9A-F]*\):$/\1/p' | head -1)
-        packaging/apt-index.sh "$work/package" "$key"
+        packaging/apt-index.sh "$work/package" "$tag" "$key"
         # What the installed app will do: trust this key and no other.
         gpg --dearmor < packaging/wordkeep.asc > "$work/key.gpg"
         gpgv --keyring "$work/key.gpg" "$work/package/InRelease"

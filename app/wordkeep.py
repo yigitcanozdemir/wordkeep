@@ -3,8 +3,8 @@
 import datetime as dt
 import json
 import re
-import subprocess
 import sys
+import time
 from pathlib import Path
 
 import gi
@@ -250,7 +250,7 @@ class Window(Adw.ApplicationWindow):
         self.add_css_class("vx")
         self.popover, self.day, self.shown, self.gone, self.query = None, None, PAGE, {}, ""
         self.all, self.known, self.mics = [], store.names(), []
-        self.closed, self.ready = False, None
+        self.closed, self.ready, self.looked = False, None, 0
         self.sounds = {f.name for f in keep.FOLDER.glob("*.flac")}
         self.packed = False  # days older than a week are read a moment later
         self.nav = {}
@@ -298,7 +298,7 @@ class Window(Adw.ApplicationWindow):
             self.reload()
         models.background(lambda: (store.dictations(), (True, ""))[1], unpacked)
         self.go(page)
-        store.update(self.update_seen)
+        self.connect("notify::is-active", self.look_for_update)
         if start.needed():
             self.welcome(True)
         else:
@@ -378,25 +378,26 @@ class Window(Adw.ApplicationWindow):
         side.append(self.foot)
         return side
 
+    def look_for_update(self, *_):
+        """Whenever the person comes back to the window: they may just have installed it."""
+        if self.is_active() and time.monotonic() - self.looked > 10:
+            self.looked = time.monotonic()
+            store.update(self.update_seen)
+
     def update_seen(self, version):
         """A quiet line above the model, for as long as the system has a newer Wordkeep. Nobody is notified."""
+        if version == self.ready:
+            return
         self.ready = version
         if version:
             self.newer.set_child(box(Icon("refresh", 21), label(tr("Update"), hexpand=True), label(version, "sub", "small", "num"), gap=12))
             self.newer.set_tooltip_text(tr("Wordkeep {version} is ready. Opens your system’s updates", version=version))
         self.newer.set_visible(bool(version))
-        if self.stack.get_visible_child_name() == "settings" and not self.popover:
+        if self.stack.get_visible_child_name() == "settings" and self.settings_tabs.key == "App" and not self.popover:
             self.fill_settings()
 
     def get_update(self):
-        args = store.updater()
-        try:
-            if args:
-                subprocess.Popen(args, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                return
-        except OSError:
-            pass
-        self.say(tr("Install it with your system’s updates"))
+        store.open_updates(lambda: self.say(tr("Install it with your system’s updates")))
 
     def online(self):
         voice, text = languages.online()
@@ -968,7 +969,9 @@ class Window(Adw.ApplicationWindow):
             store.run(["systemctl", "--user", "is-enabled", store.SERVICE], ready)
         row("chip", "Free memory when not in use", "Models load again while you talk. With some, your text comes a few seconds later", switch(
             store.rests(), lambda on: changing(lambda done: languages.free_memory(on, done))))
-        if store.INSTALLED:
+        if store.INSTALLED and not store.updates():
+            row("refresh", "Updates", "New versions are on GitHub", button(tr("Open"), lambda: self.browse(f"{store.HOMEPAGE}/releases"), "btn"))
+        elif store.INSTALLED:
             row("refresh", "Updates", tr("Wordkeep {version} is ready", version=self.ready) if self.ready else "New versions arrive with your system’s own updates",
                 button(tr("Open"), self.get_update, "btn"))
         if not store.OURS:  # our package brings its own engine and updates it too
