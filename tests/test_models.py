@@ -23,6 +23,7 @@ class Suggestion(unittest.TestCase):
 
     def test_by_computer(self):
         self.assertEqual(self.pick(24, 16, 64), "cohere-transcribe-2.0-Q8_0.gguf")
+        self.assertEqual(self.pick(6141 / 1024, 8, 16), "cohere-transcribe-2.0-Q8_0.gguf")  # sold as 6 GB
         self.assertEqual(self.pick(4, 8, 16), "cohere-transcribe-2.0-nano-Q8_0.gguf")
         self.assertEqual(self.pick(0, 4, 8), "small.en")
         self.assertEqual(self.pick(0, 2, 4), "base.en")

@@ -133,8 +133,11 @@ class FirstStart(unittest.TestCase):
         store.PREFS.parent.mkdir(parents=True, exist_ok=True)
 
     def test_what_fits_beside_the_speech_model(self):
-        for gb, titles in ((0, ["Qwen3.5 2B"]), (6, ["Qwen3.5 4B", "Ministral 3 3B", "Qwen3.5 2B"]), (24, ["Gemma 4 E4B", "Qwen3.5 4B", "Ministral 3 3B", "Qwen3.5 2B"])):
-            self.assertEqual([m.title for m in tidy.fits({"vram": gb * 2**30})], titles)
+        for gb, titles in ((0, ["Qwen3.5 2B"]), (5.997, ["Ministral 3 3B", "Qwen3.5 2B"]), (7.996, ["Qwen3.5 4B", "Ministral 3 3B", "Qwen3.5 2B"]), (24, ["Gemma 4 E4B", "Qwen3.5 4B", "Ministral 3 3B", "Qwen3.5 2B"])):
+            pc = {"vram": int(gb * 2**30)}
+            self.assertEqual([m.title for m in tidy.fits(pc)], titles)
+            best = tidy.best(pc)
+            self.assertEqual(best and best.title, titles[0] if gb > 7 else None)
 
     def get(self, during_download=lambda: None, ok=True, during_start=lambda: None):
         """Gets a model while the person does something else. Returns what was started and what was said."""

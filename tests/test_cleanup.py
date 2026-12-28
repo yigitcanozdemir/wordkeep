@@ -63,6 +63,13 @@ class KeepsYourWords(unittest.TestCase):
         self.assertEqual(c.merge("I am now here", "I am nowhere", NAMES), "I am now here")
         self.assertEqual(c.merge("a follow up on fast api", "A follow-up on FastAPI.", {"fastapi"}), "A follow-up on FastAPI.")
 
+    @unittest.skipUnless(c.KNOWN, "needs /usr/share/dict/words")
+    def test_the_short_way_through_the_dictionary_gives_the_same_words(self):
+        with open("/usr/share/dict/words", encoding="utf-8") as f:
+            lines = [w.rstrip("\n") for w in f]
+        self.assertEqual(c.KNOWN, {c.norm(w) for w in lines if w})
+        self.assertEqual(c.ORDINARY, {w.strip() for w in lines if w[:1].islower()})
+
     @unittest.skipUnless(c.ORDINARY, "needs /usr/share/dict/words")
     def test_two_everyday_words_are_not_guessed_into_a_name(self):
         self.assertEqual(c.merge("we have some slack time", "We have some Stack Lime", {"stacklime"}), "We have some slack time")

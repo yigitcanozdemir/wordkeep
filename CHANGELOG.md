@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Less work for laptops: text is tidied sooner, the bar draws itself less often, and the speech model keeps loading quickly after you played a game
+- Better suggestions for cards with 6 and 8 GB: a tidying model is suggested only when it fits beside the speech model
 - Pasting no longer takes the focus for a moment, which made browsers flicker and showed an "Unknown" app in the dock
 - Graphics cards are found with every driver, and AMD and Intel cards by name. Laptops with the free NVIDIA driver were taken for computers without a card, and got weaker models suggested
 - In a narrow window the right edge is no longer cut off

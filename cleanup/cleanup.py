@@ -122,17 +122,19 @@ def same(old, new):
     return inside[0] == inside[1] or norm(old) not in ORDINARY  # "were" and "we're" are two words
 
 
-def ordinary(names=False):
-    """Everyday English words, which never become a brand unless terms.txt says so. With first names and places on request."""
+def dictionary():
+    """Everyday English words, which never become a brand unless terms.txt says so. Then the same with first names and places, as norm() writes them.
+    This runs for every dictation and the list is long, so plain words take a short way to what norm() would say."""
     try:
         with open("/usr/share/dict/words", encoding="utf-8") as f:
-            return {norm(w) if names else w.strip() for w in f if names or w[:1].islower()}
+            lines = f.read().split("\n")
     except OSError:
-        return set()
+        return set(), set()
+    plain = (w.replace("'", "").lower() for w in lines)
+    return {w.strip() for w in lines if w[:1].islower()}, {p if p.isascii() and p.isalnum() else norm(w) for w, p in zip(lines, plain) if w}
 
 
-ORDINARY = ordinary() if LANGUAGE == "en" else set()
-KNOWN = ordinary(names=True) if LANGUAGE == "en" else set()
+ORDINARY, KNOWN = dictionary() if LANGUAGE == "en" else (set(), set())
 
 
 def squash(words):
