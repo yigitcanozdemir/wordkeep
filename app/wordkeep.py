@@ -240,12 +240,13 @@ class Entry(Gtk.Box):
     def teach(self, name="", heard=None):
         self.win.teach(self.teach_button, self.d, heard if heard is not None else self.selected(), name)
 
-    def offer(self, heard, name):
+    def offer(self, start, end, name):
         """A quiet question under the words. Nothing changes until they answer."""
+        heard = " ".join(self.d.text[start:end].split())
         ask = label("", "sub", ellipsize=Pango.EllipsizeMode.END)
         ask.set_markup(esc(tr("“{heard}”: did you mean {name}?", heard=heard, name="§§")).replace("§§", f"<b>{esc(name)}</b>"))
-        self.body.append(box(ask, button(tr("Yes"), lambda: self.win.answer(self.d, heard, name, True), "btn"),
-                             button(tr("No"), lambda: self.win.answer(self.d, heard, name, False), "btn"), gap=8, margin_top=4))
+        self.body.append(box(ask, button(tr("Yes"), lambda: self.win.answer(self.d, start, end, name, True), "btn"),
+                             button(tr("No"), lambda: self.win.answer(self.d, start, end, name, False), "btn"), gap=8, margin_top=4))
 
     def open_name(self, _label, uri):
         self.win.go("names")
@@ -260,7 +261,7 @@ class Window(Adw.ApplicationWindow):
         self.popover, self.day, self.shown, self.gone, self.query = None, None, PAGE, {}, ""
         self.all, self.known, self.mics = [], store.names(), []
         self.closed, self.ready, self.looked = False, None, time.monotonic()
-        self.asked, self.offers = None, (None, {})
+        self.asked, self.offers, self.told_guess = None, (None, {}), False
         self.sounds = {f.name for f in keep.FOLDER.glob("*.flac")}
         self.packed = False  # days older than a week are read a moment later
         self.nav = {}
@@ -668,21 +669,38 @@ class Window(Adw.ApplicationWindow):
             if self.asked is not asked:
                 return  # History was drawn again meanwhile
             self.offers = (asked, found)
-            for key, (heard, name) in found.items():
+            for key, offer in found.items():
                 if key in rows:
-                    rows[key].offer(heard, name)
+                    rows[key].offer(*offer)
         if self.offers[0] == asked:
             show(self.offers[1])
             return
         found = {}
-        models.background(lambda: (found.update(guess.offers(said, known, no)), (True, ""))[1], lambda *_: show(found))
+        models.background(lambda: (found.update(guess.offers(said, known, no)), (True, ""))[1], lambda ok, _why: show(found) if ok else self.guess_failed())
 
-    def answer(self, d, heard, name, yes):
+    def guess_failed(self):
+        """Said once: it is tried again whenever History is drawn."""
+        if not self.told_guess:
+            self.told_guess = True
+            self.say(tr("Could not look for names that were misheard"))
+
+    def answer(self, d, start, end, name, yes):
+        """Changes these words and no others, even when the same ones stand elsewhere in the text."""
+        heard = " ".join(d.text[start:end].split())
+        if store.language() != "en" or name not in store.names():
+            self.fill_history(only_list=True)  # the language or the names changed since it was asked
+            return
+        learned = False
+        try:
+            if yes:
+                learned = store.accept(heard, name)
+            else:
+                store.refuse(heard, name)
+        except OSError:
+            self.say(tr("Could not be saved"))
         if not yes:
-            store.refuse(heard, name)
             self.fill_history(only_list=True)
             return
-        learned = store.accept(heard, name)
 
         def told(ok):
             if not ok:
@@ -690,7 +708,7 @@ class Window(Adw.ApplicationWindow):
                 return
             self.reload()
             self.say(tr("{name} learned", name=name) if learned else tr("Corrected here"))
-        store.correct(d, store.corrected(d.text, heard, name), told)
+        store.correct(d, d.text[:start] + name + d.text[end:], told)
 
     def summary(self, here):
         """How many, the longest, and the names it misheard and fixed."""
@@ -837,6 +855,7 @@ class Window(Adw.ApplicationWindow):
     def names_changed(self):
         self.known = store.names()
         self.fill_names()
+        self.reload_soon()  # what History underlines and asks depends on them
 
     def fill_names(self):
         self.names_title.set_text(tr("{names} it knows", names=count(len(self.known), "name")))

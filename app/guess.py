@@ -28,13 +28,14 @@ def ratio(a, b):
 
 
 def guess(text, names, refused=()):
-    """The likeliest (what was written, the name), or None. names: {name: [heard, ...]}, refused: {(heard, name)}, small letters."""
+    """The likeliest (where it starts in the text, where it ends, the name), or None. names: {name: [heard, ...]}, refused: {(heard, name)}, small letters."""
     c = rules()
     if not c.KNOWN:
         return None
     listed = [(name, c.squash(name.split()), c.sound(name), {c.squash(h.split()) for h in heard}) for name, heard in names.items()]
     listed = [n for n in listed if len(n[1]) >= 4]
-    words, best = text.split(), (0, None)
+    spots = list(re.finditer(r"\S+", text))
+    words, best = [m.group() for m in spots], (0, None)
     if len(words) > 3 and sum(c.known(c.norm(w)) for w in words) < len(words) / 2:
         return None  # another language, where every word looks strange
     for i in range(len(words)):
@@ -52,8 +53,10 @@ def guess(text, names, refused=()):
             if any(len(w) > 1 and w.isupper() for w in strange):
                 continue  # GPL, LLM: said letter by letter, and written as meant
             everyday, sounds = not strange, c.sound(heard)
+            start = spots[i].start() + len(re.match(r"\W*", part[0]).group())
+            end = spots[i + n - 1].end() - len(re.search(r"(?:['’]s)?\W*$", part[-1]).group())
+            shown = " ".join(text[start:end].split())
             for name, spelt, name_sounds, taught in listed:
-                shown = " ".join(part).strip(".,!?;:…'\"’‘“”()")
                 if any(no == name.lower() and f" {said} " in f" {shown.lower()} " for said, no in refused):
                     continue  # nor with a word more: "cloud code did" would take the "did" along
                 score = (ratio(spelt, heard) + ratio(name_sounds, sounds)) / 2
@@ -64,18 +67,19 @@ def guess(text, names, refused=()):
                 elif not everyday and not (score >= (UNUSUAL if n == 1 else STRETCH) and sounds[:1] == name_sounds[:1] and len(name_sounds) >= 3):
                     continue
                 if score > best[0]:
-                    best = (score, (shown, name))
+                    best = (score, (start, end, name))
     return best[1]
 
 
 def offers(said, names, refused, most=3):
-    """{id: (what was written, the name)} for the newest first, each question once. said: [(id, text)]."""
+    """{id: (start, end, the name)} for the newest first, each question once. said: [(id, text)]."""
     out, refused = {}, set(refused)
     for key, text in said:
         found = guess(text, names, refused)
         if found:
             out[key] = found
-            refused.add((found[0].lower(), found[1].lower()))
+            start, end, name = found
+            refused.add((" ".join(text[start:end].lower().split()), name.lower()))
             if len(out) == most:
                 break
     return out

@@ -256,8 +256,7 @@ def forget(d, done):
 
 def corrected(text, heard, name):
     """The text with the name where these words stand on their own."""
-    words = r"\s+".join(re.escape(w) for w in heard.split())
-    return re.sub(rf"(?<!\w){words}(?!\w)", lambda _m: name, text)
+    return re.sub(rf"(?<!\w){re.escape(heard)}(?!\w)", lambda _m: name, text)
 
 
 # ---- languages
@@ -418,8 +417,7 @@ def refused():
 
 def refuse(heard, name):
     """Never asked again."""
-    there = [list(r) for r in prefs().get("refused") or []]
-    set_pref("refused", (there + [[heard.lower(), name.lower()]])[-300:])
+    set_pref("refused", sorted(refused() | {(" ".join(heard.lower().split()), name.lower())}))
 
 
 def accept(heard, name):
