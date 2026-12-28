@@ -245,8 +245,9 @@ def tests(home, run, wav, address):
 
     # five more minutes in the memory, here 15 seconds. They have to be longer than the recording
     cohere = next((x for x in have if x.engine == "cohere"), None)
-    if cohere and before[0]:
-        ok, why = models._apply([("engine", "cohere"), ("cohere.model", cohere.name), *models.rest("cohere", store.config())], False)
+    longer = models.rest("cohere")
+    if cohere and before[0] and len(longer) > 1:  # not on a small card
+        ok, why = models._apply([("engine", "cohere"), ("cohere.model", cohere.name), *longer], False)
         conf.write_text(conf.read_text().replace(models.OURS, f"{models.OURS}\ngpu_idle_secs = 15"))
         ok = ok and models._restart()
         text, stays = dictate(wav, 11)[1], held()[0]

@@ -85,7 +85,7 @@ def write_settings(engine, model, code="en"):
         rests = store.prefs().get("free_memory") is not False
         store.set_pref("free_memory", rests)
         store.set_pref("rested", {engine: None} if rests else {})  # switching it off removes our setting again
-        how = dict(models.rest(engine, {})) if rests else {}
+        how = dict(models.rest(engine)) if rests else {}
         _made.append(CONFIG.format(loads=how.get(f"{engine}.on_demand_loading", "false"), release=f"\n[inference]\n{models.OURS}\n" if models.RELEASE in how else "",
             engine=engine, model=model, code=code, keeper=json.dumps(models.KEEPER, ensure_ascii=False), detector=json.dumps(str(models.DETECTOR), ensure_ascii=False), language="" if engine == "parakeet" else f'language = "{code}"\n',
             cleanup=store.CLEANUP if code == "en" else f"{store.CLEANUP} --language {code}"))

@@ -220,13 +220,22 @@ RELEASE = "inference.gpu_release"
 OURS = 'gpu_release = "idle"  # wordkeep'  # five minutes after the last dictation
 
 
-def rest(engine, c):
+def rest(engine):
     """The settings with which a speech model does not stay in the memory for good.
     Voxtype can keep Cohere on a graphics card for five more minutes, so the next dictation starts at once. Everything else
     leaves after each dictation and loads again while the person talks: Whisper and Qwen never leave otherwise (Voxtype 1.4.3)."""
-    if engine == "cohere" and c.get("inference", {}).get("gpu_release") in (None, "idle") and has(_pc or computer(), 4):
+    if engine == "cohere" and _can_release() and has(_pc or computer(), 4):
         return [("cohere.on_demand_loading", "false"), (RELEASE, "idle")]
     return [(f"{engine}.on_demand_loading", "true")]
+
+
+def _can_release():
+    """Whether our line fits into the settings as they are: the person may have said something else, or written the section in another way."""
+    try:
+        text = store.CONFIG.read_text(encoding="utf-8") if store.CONFIG.exists() else ""
+        return tomllib.loads(released(text, True))["inference"]["gpu_release"] == "idle"
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def released(text, on):
@@ -234,8 +243,8 @@ def released(text, on):
     text = re.sub(rf"^{re.escape(OURS)}\n", "", text.rstrip("\n") + "\n", flags=re.M)
     if not on or "gpu_release" in tomllib.loads(text).get("inference", {}):
         return text
-    if re.search(r"^\[inference\]", text, re.M):
-        return re.sub(r"^\[inference\].*$", lambda m: f"{m[0]}\n{OURS}", text, count=1, flags=re.M)
+    if re.search(r"^\s*\[\s*inference\s*\]", text, re.M):
+        return re.sub(r"^\s*\[\s*inference\s*\].*$", lambda m: f"{m[0]}\n{OURS}", text, count=1, flags=re.M)
     return f"{text.rstrip()}\n\n[inference]\n{OURS}\n"
 
 
@@ -416,7 +425,7 @@ def catch_up(done):
             if _keeper(c) == "old" or _keeper(c) is None and store.prefs().get("recordings", True):
                 changes.append(("output.pre_recording_command", KEEPER))
             if store.rests() and "cohere" in (store.prefs().get("rested") or {}) and c.get("cohere", {}).get("on_demand_loading") is True:
-                better = rest("cohere", c)
+                better = rest("cohere")
                 changes += better if len(better) > 1 else []
             return _applied(changes, False) if c and changes else (True, "")
     background(work, done)

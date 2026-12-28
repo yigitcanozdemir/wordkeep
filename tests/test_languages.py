@@ -123,7 +123,7 @@ class Tidying(Base):
         store.write(store.CONFIG, '[output.post_process]\ncommand = "my-own-tool"\n')
         self.addCleanup(store.CONFIG.unlink, missing_ok=True)
         self.assertIsNone(languages.tidy_now())
-        self.assertNotIn("output.post_process.command", dict(languages.plain_changes("en", COHERE, None, {})))
+        self.assertNotIn("output.post_process.command", dict(languages.plain_changes("en", COHERE, None)))
 
     def test_a_shortcut_that_cannot_follow_brings_the_settings_back(self):
         store.set_languages(["en"], "en")
@@ -292,10 +292,12 @@ class Resting(Base):
         self.assertEqual(self.switch(True, both)[1], [("cohere.on_demand_loading", "false"), (models.RELEASE, "idle"), ("whisper.on_demand_loading", "true")])
         off = self.switch(False, models.released(both, True))[1]
         self.assertEqual(off, [("cohere.on_demand_loading", None), ("whisper.on_demand_loading", None), (models.RELEASE, None)])
-        self.assertEqual(models.rest("cohere", {"inference": {"gpu_release": "never"}}), [("cohere.on_demand_loading", "true")])  # theirs
+        for theirs, kept in (('[inference]\ngpu_release = "never"\n', "true"), ("inference = { threads = 4 }\n", "true"), ("[ inference ]\nthreads = 4\n", "false")):
+            store.write(store.CONFIG, theirs)
+            self.assertEqual(models.rest("cohere")[0][1], kept, theirs)
 
     def test_the_line_voxtype_does_not_write_itself(self):
-        for text in ('engine = "cohere"\n', '[inference]\nthreads = 4\n[vad]\nenabled = true\n', '[inference]  # mine'):
+        for text in ('engine = "cohere"\n', '[inference]\nthreads = 4\n[vad]\nenabled = true\n', '[inference]  # mine', ' [ inference ]\nthreads = 4\n'):
             on = models.released(text, True)
             c = tomllib.loads(on)
             self.assertEqual(c["inference"]["gpu_release"], "idle")

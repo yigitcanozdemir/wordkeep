@@ -169,14 +169,14 @@ def cleanup(code):
     return store.CLEANUP if code == "en" else f"{store.CLEANUP} --language {code}"
 
 
-def plain_changes(code, m, tidy, c):
+def plain_changes(code, m, tidy):
     """The first language is the engine's own setup."""
     changes = [("engine", m.engine), (f"{m.engine}.model", m.name), ("text.language", code)]
     if tidy is not None:
         changes.append(("output.post_process.command", cleanup(code) if tidy else None))
     if m.engine != "parakeet":  # it finds the language by itself and has no setting for it
         changes.append((f"{m.engine}.language", code))
-    return changes + ([("whisper.mode", "local")] if m.engine == "whisper" else []) + (models.rest(m.engine, c) if store.rests() else [])
+    return changes + ([("whisper.mode", "local")] if m.engine == "whisper" else []) + (models.rest(m.engine) if store.rests() else [])
 
 
 def note_rests(changes, c):
@@ -191,7 +191,7 @@ def note_rests(changes, c):
 
 def second_rests(m, first, c):
     """The same for the second language. first: the engine of the first one. An engine without a model refuses the setting, so it gets one. Theirs stays."""
-    return [*([] if m.engine == first or c.get(m.engine, {}).get("model") else [(f"{m.engine}.model", m.name)]), *models.rest(m.engine, c)]
+    return [*([] if m.engine == first or c.get(m.engine, {}).get("model") else [(f"{m.engine}.model", m.name)]), *models.rest(m.engine)]
 
 
 def free_memory(on, done):
@@ -199,7 +199,7 @@ def free_memory(on, done):
     def work():
         c, before = store.config(), store.CONFIG.read_text(encoding="utf-8")
         engine, second = c.get("engine", "whisper"), next(iter(store.pair()[1:]), None)
-        changes = [] if models.current(c)[0] == "online" else models.rest(engine, c)
+        changes = [] if models.current(c)[0] == "online" else models.rest(engine)
         if second and (m := model(second, c)):
             changes += second_rests(m, engine, c)
         if not on:
@@ -261,7 +261,7 @@ def choose(first, second, chosen, done):
     def work():
         before = store.CONFIG.read_text(encoding="utf-8")
         c = store.config()
-        changes = plain_changes(first, chosen[first], tidy, c) if chosen.get(first) else []
+        changes = plain_changes(first, chosen[first], tidy) if chosen.get(first) else []
         changes += [(f"profiles.{store.profile(code)}", None) for code in old[1:] if code != second]
         if chosen.get(second):
             changes += profile_changes(second, chosen[second], tidy)
