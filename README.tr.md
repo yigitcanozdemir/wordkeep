@@ -92,7 +92,7 @@ Sesin, yazdıkların ve isimlerin bilgisayarından çıkmaz. Hesap yok, sunucu y
 
 Ubuntu 26.04 ve GNOME 50’li Debian testing için; 64 bit Intel ya da AMD işlemcili bilgisayarlarda.
 
-1. [Son sürümden](../../releases/latest) `wordkeep_…_amd64.deb` dosyasını indir.
+1. [Son sürümden](../../releases/latest) `wordkeep_…_amd64.deb` dosyasını indir. Wordkeep daha yeni: ilk kararlı sürüm çıkana kadar o sayfada “Pre-release” yazan erken sürümler durur.
 2. İndirdiğin klasörde bir terminal aç ve kur:
 
    ```sh
@@ -104,6 +104,8 @@ Ubuntu 26.04 ve GNOME 50’li Debian testing için; 64 bit Intel ya da AMD işle
 İlk açılışta tuşların ve mikrofonun ayarlanır, bilgisayarına uygun konuşma modeli iner. İstersen orada başka bir model, basit kurallardan daha iyi toparlayan bir model ve başka diskte bir klasör seçebilirsin. Hepsini sonra **Modeller** sayfasından değiştirebilirsin.
 
 Konuşma motoru [Voxtype](https://github.com/peteonrails/voxtype) paketin içinde. Zaten kendi Voxtype’ını kullanıyorsan Wordkeep onunla çalışır, ayarlarını yerinde bırakır.
+
+**Yenilikleri önce denemek için** `0.2.0-beta.1` gibi erken sürümler [sürümler sayfasında](../../releases). Yayımlanan dosyalar sonradan değiştirilemez.
 
 **Güncellemek için** yeni paketi aynı şekilde kur. **Kaldırmak için** `sudo apt remove wordkeep`. Geçmişin, isimlerin ve modellerin ev klasöründe kalır.
 

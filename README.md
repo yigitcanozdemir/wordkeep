@@ -92,7 +92,7 @@ Your voice, your text and your names stay on your computer. Wordkeep has no acco
 
 For Ubuntu 26.04, and Debian testing with GNOME 50, on a 64-bit Intel or AMD computer.
 
-1. Download `wordkeep_…_amd64.deb` from the [newest release](../../releases/latest).
+1. Download `wordkeep_…_amd64.deb` from the [newest release](../../releases/latest). Wordkeep is young: until the first stable version is out, that page lists the early ones, marked "Pre-release".
 2. Open a terminal in the folder where it is, and install it:
 
    ```sh
@@ -104,6 +104,8 @@ For Ubuntu 26.04, and Debian testing with GNOME 50, on a 64-bit Intel or AMD com
 The first start sets your keys and your microphone, and downloads the speech model that fits your computer. You can pick another model there, a model that tidies better than the simple rules, and a folder on another disk. All of it can be changed later under **Models**.
 
 The speech engine, [Voxtype](https://github.com/peteonrails/voxtype), is in the package. If you already run Voxtype yourself, Wordkeep uses yours and leaves its settings in place.
+
+**Trying new things first:** early versions, such as `0.2.0-beta.1`, are on the [releases page](../../releases). Published files cannot be changed afterwards.
 
 **Updating:** install the newer package the same way. **Removing:** `sudo apt remove wordkeep`. Your history, names and models stay in your home folder.
 

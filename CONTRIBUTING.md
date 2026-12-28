@@ -58,5 +58,24 @@ Big or costly decisions get a short record in [docs/adr/](docs/adr/) before the 
 - Branch from `main`: `feat/model-picker`, `fix/paste-on-kde`.
 - [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`. The body says why.
 - One change per pull request.
+- A change people will notice gets a line under `## Unreleased` at the top of `CHANGELOG.md`. Add that heading if it is not there.
+- `main` takes changes only through a pull request with green checks, so it can be released at any time.
+
+## Releases
+
+For the maintainer. Numbers follow [Semantic Versioning](https://semver.org). A published version never changes: a mistake gets a new number.
+
+| | Version | Who gets it |
+|---|---|---|
+| Early | `0.2.0-beta.1`, then `-beta.2` | People who pick it on the releases page |
+| Stable | `0.2.0` | Everybody who opens the newest release |
+
+1. In a branch: `packaging/new-version.sh 0.2.0-beta.1`. It writes the number and date everywhere. Merge it like any change.
+2. On a computer with a model: `scripts/engine.py`, if anything that talks to Voxtype changed.
+3. On `main`: `git tag -a v0.2.0-beta.1 -m "Wordkeep 0.2.0-beta.1" && git push origin v0.2.0-beta.1`. GitHub builds the package, and installs it on clean systems.
+4. `packaging/draft-release.sh v0.2.0-beta.1` makes a draft from that package. Read it on GitHub, then publish it. From then on GitHub locks the files and the tag, and signs them.
+5. When people have used the early version without trouble, do the same with `0.2.0`. The script puts the notes of its early versions together, so read them once.
+
+**An urgent fix** is a normal pull request and then the next small number, such as `0.2.1`. If `main` already holds unfinished work for the next version, make a branch `release/0.2` from the tag `v0.2.0`, merge the fix there, tag it there, and bring the fix to `main` too.
 
 By contributing, you agree that your work is released under the [MIT licence](LICENSE). Please follow the [code of conduct](CODE_OF_CONDUCT.md).

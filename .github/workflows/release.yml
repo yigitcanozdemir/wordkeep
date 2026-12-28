@@ -1,4 +1,5 @@
-# A tag such as v0.1.0 builds the package and tries it on clean systems. It may only read the repository, so it publishes nothing:
+# A tag such as v0.1.0 or v0.2.0-beta.1 builds the package and tries it on clean systems.
+# It may only read the repository, so it publishes nothing:
 # packaging/draft-release.sh, run by the maintainer, turns the result into a draft.
 name: release
 on:
@@ -24,7 +25,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          git merge-base --is-ancestor HEAD origin/main || { echo "The tag is not on main" >&2; exit 1; }
+          [ -n "$(git branch -r --contains HEAD --list origin/main 'origin/release/*')" ] || { echo "The tag is not on main or a release branch" >&2; exit 1; }
           packaging/release-notes.sh "$TAG"
       - run: PATH=/usr/bin:$PATH scripts/check.sh
       - run: packaging/build-deb.sh

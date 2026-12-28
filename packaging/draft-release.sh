@@ -1,5 +1,6 @@
 #!/bin/sh
 # Makes a draft release from the package GitHub built for a tag. Read the draft on GitHub, then publish it there.
+# A version with a dash, such as v0.2.0-beta.1, becomes an early release: people who take the newest stable one never get it.
 # Usage: packaging/draft-release.sh v0.1.0
 set -eu
 cd "$(dirname "$0")/.."
@@ -12,4 +13,5 @@ run=$(gh run list --workflow release.yml --event push --branch "$tag" --commit "
 [ -n "$run" ] || { echo "GitHub has not finished a good build of $tag" >&2; exit 1; }
 gh run download "$run" --name package --dir "$work/package"
 (cd "$work/package" && sha256sum -c SHA256SUMS)
-gh release create "$tag" "$work"/package/* --draft --verify-tag --title "Wordkeep ${tag#v}" --notes-file "$work/notes.md"
+case $tag in *-*) early=--prerelease ;; *) early= ;; esac
+gh release create "$tag" "$work"/package/* --draft ${early:+"$early"} --verify-tag --title "Wordkeep ${tag#v}" --notes-file "$work/notes.md"
