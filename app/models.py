@@ -120,8 +120,12 @@ def short_name(gpu):
     return re.sub(r"\s*\(.*\)$", "", gpu).strip().removeprefix("NVIDIA ").removeprefix("AMD ").removeprefix("GeForce ")
 
 
+_pc = None  # what computer() found last
+
+
 def computer():
     """{'gpu': name or None, 'vram': bytes, 'ram': bytes, 'cores': n}. Graphics built into the processor have no memory of their own, so they are no card."""
+    global _pc
     gpu, vram = None, 0
     if shutil.which("nvidia-smi"):
         try:
@@ -144,7 +148,8 @@ def computer():
             if n > vram:
                 gpu, vram = "AMD graphics", n
     ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-    return {"gpu": gpu, "vram": vram, "ram": ram, "cores": os.cpu_count() or 1}
+    _pc = {"gpu": gpu, "vram": vram, "ram": ram, "cores": os.cpu_count() or 1}
+    return _pc
 
 
 def card_name(gpu):
@@ -207,6 +212,40 @@ def suggested(pc):
     if has(pc, 2) or (pc["cores"] >= 8 and pc["ram"] >= 7 * 10**9):
         return "cohere-transcribe-2.0-nano-Q8_0.gguf"
     return "small.en" if pc["cores"] >= 4 else "base.en"
+
+
+# ---- when the speech model leaves the memory
+
+RELEASE = "inference.gpu_release"
+OURS = 'gpu_release = "idle"  # wordkeep'  # five minutes after the last dictation
+
+
+def rest(engine):
+    """The settings with which a speech model does not stay in the memory for good.
+    Voxtype can keep Cohere on a graphics card for five more minutes, so the next dictation starts at once. Everything else
+    leaves after each dictation and loads again while the person talks: Whisper and Qwen never leave otherwise (Voxtype 1.4.3)."""
+    if engine == "cohere" and _can_release() and has(_pc or computer(), 4):
+        return [("cohere.on_demand_loading", "false"), (RELEASE, "idle")]
+    return [(f"{engine}.on_demand_loading", "true")]
+
+
+def _can_release():
+    """Whether our line fits into the settings as they are: the person may have said something else, or written the section in another way."""
+    try:
+        text = store.CONFIG.read_text(encoding="utf-8") if store.CONFIG.exists() else ""
+        return tomllib.loads(released(text, True))["inference"]["gpu_release"] == "idle"
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def released(text, on):
+    """The settings with or without our line. `voxtype config set` does not know this one yet. A line of the person's own stays."""
+    text = re.sub(rf"^[ \t]*{re.escape(OURS)}[ \t]*\n", "", text.rstrip("\n") + "\n", flags=re.M)
+    if not on or "gpu_release" in tomllib.loads(text).get("inference", {}):
+        return text
+    if re.search(r"^\s*\[\s*inference\s*\]", text, re.M):
+        return re.sub(r"^\s*\[\s*inference\s*\].*$", lambda m: f"{m[0]}\n{OURS}", text, count=1, flags=re.M)
+    return f"{text.rstrip()}\n\n[inference]\n{OURS}\n"
 
 
 # ---- what is in use
@@ -385,6 +424,9 @@ def catch_up(done):
                 changes.append(("vad.model", str(DETECTOR)))
             if _keeper(c) == "old" or _keeper(c) is None and store.prefs().get("recordings", True):
                 changes.append(("output.pre_recording_command", KEEPER))
+            if store.rests() and "cohere" in (store.prefs().get("rested") or {}) and c.get("cohere", {}).get("on_demand_loading") is True:
+                better = rest("cohere")
+                changes += better if len(better) > 1 else []
             return _applied(changes, False) if c and changes else (True, "")
     background(work, done)
 
@@ -427,6 +469,9 @@ def _write_changed(file, before, changes):
     file.touch(0o600)
     file.write_text(before, encoding="utf-8")
     for key, value in changes:
+        if key == RELEASE:
+            file.write_text(released(file.read_text(encoding="utf-8"), value is not None), encoding="utf-8")
+            continue
         args = ["unset", key] if value is None else ["set", key, value]
         ok, _out, err = _run([store.VOXTYPE, "-c", str(file), "config", *args])
         if not ok and value is not None:

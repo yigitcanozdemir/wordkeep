@@ -3,6 +3,7 @@ import importlib.util
 import os
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -274,6 +275,39 @@ class Online(Base):
 
 class Resting(Base):
     """The models leave the memory between dictations, when the person wants that."""
+    def setUp(self):
+        super().setUp()
+        self.pc(SMALL)
+
+    def pc(self, pc):
+        p = mock.patch.object(models, "_pc", pc)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_cohere_on_a_card_stays_a_while_and_the_others_do_not(self):
+        self.pc(BIG)
+        store.set_languages(["en", "tr"], "en")
+        store.set_pref("rested", {})
+        both = f'engine = "cohere"\n[cohere]\nmodel = "{COHERE.name}"\n[whisper]\nmodel = "x"\n[profiles.wordkeep-tr]\nengine = "whisper"\nmodel = "large-v3-turbo"\n'
+        self.assertEqual(self.switch(True, both)[1], [("cohere.on_demand_loading", "false"), (models.RELEASE, "idle"), ("whisper.on_demand_loading", "true")])
+        off = self.switch(False, models.released(both, True))[1]
+        self.assertEqual(off, [("cohere.on_demand_loading", None), ("whisper.on_demand_loading", None), (models.RELEASE, None)])
+        for theirs, kept in (('[inference]\ngpu_release = "never"\n', "true"), ("inference = { threads = 4 }\n", "true"), ("[ inference ]\nthreads = 4\n", "false")):
+            store.write(store.CONFIG, theirs)
+            self.assertEqual(models.rest("cohere")[0][1], kept, theirs)
+
+    def test_the_line_voxtype_does_not_write_itself(self):
+        for text in ('engine = "cohere"\n', '[inference]\nthreads = 4\n[vad]\nenabled = true\n', '[inference]  # mine', ' [ inference ]\nthreads = 4\n'):
+            on = models.released(text, True)
+            c = tomllib.loads(on)
+            self.assertEqual(c["inference"]["gpu_release"], "idle")
+            self.assertEqual({**c, "inference": 0}, {**tomllib.loads(text), "inference": 0})
+            self.assertEqual(models.released(on, True), on)
+            for ours in (on, on.replace(models.OURS, f"  {models.OURS} ")):  # also after a formatter
+                self.assertNotIn("gpu_release", tomllib.loads(models.released(ours, False)).get("inference", {}))
+        theirs = '[inference]\ngpu_release = "never"\n'
+        self.assertEqual((models.released(theirs, True), models.released(theirs, False)), (theirs, theirs))
+
     def switch(self, on, config, start=True):
         store.set_pref("free_memory", not on)
         store.write(store.CONFIG, config)

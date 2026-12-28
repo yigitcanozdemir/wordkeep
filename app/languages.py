@@ -176,12 +176,7 @@ def plain_changes(code, m, tidy):
         changes.append(("output.post_process.command", cleanup(code) if tidy else None))
     if m.engine != "parakeet":  # it finds the language by itself and has no setting for it
         changes.append((f"{m.engine}.language", code))
-    return changes + ([("whisper.mode", "local")] if m.engine == "whisper" else []) + ([rest(m.engine)] if store.rests() else [])
-
-
-def rest(engine):
-    """The engine frees a model after each dictation, and loads it again while the person talks."""
-    return f"{engine}.on_demand_loading", "true"
+    return changes + ([("whisper.mode", "local")] if m.engine == "whisper" else []) + (models.rest(m.engine) if store.rests() else [])
 
 
 def note_rests(changes, c):
@@ -196,7 +191,7 @@ def note_rests(changes, c):
 
 def second_rests(m, first, c):
     """The same for the second language. first: the engine of the first one. An engine without a model refuses the setting, so it gets one. Theirs stays."""
-    return [*([] if m.engine == first or c.get(m.engine, {}).get("model") else [(f"{m.engine}.model", m.name)]), rest(m.engine)]
+    return [*([] if m.engine == first or c.get(m.engine, {}).get("model") else [(f"{m.engine}.model", m.name)]), *models.rest(m.engine)]
 
 
 def free_memory(on, done):
@@ -204,10 +199,12 @@ def free_memory(on, done):
     def work():
         c, before = store.config(), store.CONFIG.read_text(encoding="utf-8")
         engine, second = c.get("engine", "whisper"), next(iter(store.pair()[1:]), None)
-        changes = [] if models.current(c)[0] == "online" else [rest(engine)]
+        changes = [] if models.current(c)[0] == "online" else models.rest(engine)
         if second and (m := model(second, c)):
             changes += second_rests(m, engine, c)
-        changes = changes if on else [(f"{e}.on_demand_loading", None if had is None else str(had).lower()) for e, had in (store.prefs().get("rested") or {}).items()]
+        if not on:
+            changes = [(f"{e}.on_demand_loading", None if had is None else str(had).lower()) for e, had in (store.prefs().get("rested") or {}).items()]
+            changes += [(models.RELEASE, None)] if models.OURS in before else []
         ok, why = models._applied(changes, False) if changes else (True, "")
         if not ok:
             return ok, why
@@ -260,17 +257,16 @@ def choose(first, second, chosen, done):
             done(False, tr("{model} is not downloaded yet", model=chosen[code].title))
             return
     tidy = tidy_now()  # one switch for all languages, and it stays as the person left it
-    changes = plain_changes(first, chosen[first], tidy) if chosen.get(first) else []
-    changes += [(f"profiles.{store.profile(code)}", None) for code in old[1:] if code != second]
-    if chosen.get(second):
-        changes += profile_changes(second, chosen[second], tidy)
-        if store.rests():
-            c = store.config()
-            changes += second_rests(chosen[second], chosen[first].engine if chosen.get(first) else c.get("engine", "whisper"), c)
 
     def work():
         before = store.CONFIG.read_text(encoding="utf-8")
         c = store.config()
+        changes = plain_changes(first, chosen[first], tidy) if chosen.get(first) else []
+        changes += [(f"profiles.{store.profile(code)}", None) for code in old[1:] if code != second]
+        if chosen.get(second):
+            changes += profile_changes(second, chosen[second], tidy)
+            if store.rests():
+                changes += second_rests(chosen[second], chosen[first].engine if chosen.get(first) else c.get("engine", "whisper"), c)
         ok, message = models._apply(changes, False)
         if ok:
             if store.rests():

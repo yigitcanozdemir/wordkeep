@@ -24,7 +24,7 @@ enabled = false
 
 [{engine}]
 model = "{model}"
-on_demand_loading = {rests}  # the model leaves the memory while nobody dictates
+on_demand_loading = {loads}  # true: the model leaves the memory after each dictation
 {language}
 [output]
 mode = "paste"
@@ -62,7 +62,7 @@ retention_days = 30
 enabled = true  # writes nothing when nobody spoke
 backend = "whisper"
 model = {detector}
-"""
+{release}"""
 
 _made = []  # the settings this start wrote
 
@@ -85,7 +85,8 @@ def write_settings(engine, model, code="en"):
         rests = store.prefs().get("free_memory") is not False
         store.set_pref("free_memory", rests)
         store.set_pref("rested", {engine: None} if rests else {})  # switching it off removes our setting again
-        _made.append(CONFIG.format(rests=str(rests).lower(),
+        how = dict(models.rest(engine)) if rests else {}
+        _made.append(CONFIG.format(loads=how.get(f"{engine}.on_demand_loading", "false"), release=f"\n[inference]\n{models.OURS}\n" if models.RELEASE in how else "",
             engine=engine, model=model, code=code, keeper=json.dumps(models.KEEPER, ensure_ascii=False), detector=json.dumps(str(models.DETECTOR), ensure_ascii=False), language="" if engine == "parakeet" else f'language = "{code}"\n',
             cleanup=store.CLEANUP if code == "en" else f"{store.CLEANUP} --language {code}"))
         store.write(store.CONFIG, _made[-1])
