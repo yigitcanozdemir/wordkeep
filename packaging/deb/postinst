@@ -8,8 +8,8 @@ if [ "$1" = configure ] && [ -d /run/udev ]; then
 fi
 # Once, so that a source the person changed or deleted stays that way.
 source=/etc/apt/sources.list.d/wordkeep.sources
-if [ "$1" = configure ] && [ -f /usr/lib/wordkeep/wordkeep.sources ] && [ ! -e /var/lib/wordkeep/source-added ]; then
-    [ -e $source ] || install -m 644 /usr/lib/wordkeep/wordkeep.sources $source
+if [ "$1" = configure ] && [ -f /usr/lib/wordkeep/wordkeep.sources ] && [ ! -e /var/lib/wordkeep/source-added ] && [ ! -e $source ]; then
+    install -m 644 /usr/lib/wordkeep/wordkeep.sources $source
     mkdir -p /var/lib/wordkeep
     touch /var/lib/wordkeep/source-added
 fi

@@ -85,4 +85,9 @@ again
 apt-get remove -y -qq wordkeep >/tmp/ask.log 2>&1
 [ ! -e $source ] && [ ! -e /var/lib/wordkeep ] || fail "removing it takes the source away"
 echo "ok    removing it takes the source away"
+echo '# mine' > $source
+again
+apt-get remove -y -qq wordkeep >/tmp/ask.log 2>&1
+grep -q '^# mine' $source || fail "a source that was there before stays"
+echo "ok    a source that was there before stays"
 echo "Updates arrive."

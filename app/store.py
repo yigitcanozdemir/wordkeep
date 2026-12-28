@@ -110,11 +110,11 @@ def updates():
 
 
 def update(done):
-    """Is a newer Wordkeep waiting? Only reads what the system already knows, so nothing goes online. done(version or None)."""
+    """Is a newer Wordkeep waiting? Only reads what the system already knows, so nothing goes online. done(version or None), or nothing when it could not be read."""
     if not updates():
         done(None)
         return
-    run(["env", "LC_ALL=C", "apt-cache", "policy", "wordkeep"], lambda ok, out: done(newer(out) if ok else None))
+    run(["env", "LC_ALL=C", "apt-cache", "policy", "wordkeep"], lambda ok, out: done(newer(out)) if ok else None)
 
 
 def open_updates(failed):
