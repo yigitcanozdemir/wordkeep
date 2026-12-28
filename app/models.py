@@ -14,6 +14,7 @@ import shutil
 import signal
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -104,8 +105,23 @@ def size(n):
 
 # ---- this computer
 
+def cards():
+    """[(name, 'card' or 'built in', bytes)] from Vulkan, whoever made the card and whichever driver runs it. Empty when that does not work."""
+    try:
+        r = subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("gpu.py"))], capture_output=True, text=True, timeout=10)
+        return [(short_name(name), kind, size) for name, kind, size in json.loads(r.stdout) if kind]
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+
+
+def short_name(gpu):
+    """'NVIDIA GeForce RTX 3060 Laptop GPU (NVK GA106)' is an 'RTX 3060 Laptop GPU'. The end in brackets is the driver's."""
+    gpu = re.sub(r"\((?:R|TM)\)", "", gpu, flags=re.I)
+    return re.sub(r"\s*\(.*\)$", "", gpu).strip().removeprefix("NVIDIA ").removeprefix("AMD ").removeprefix("GeForce ")
+
+
 def computer():
-    """{'gpu': name or None, 'vram': bytes, 'ram': bytes, 'cores': n}"""
+    """{'gpu': name or None, 'vram': bytes, 'ram': bytes, 'cores': n}. Graphics built into the processor have no memory of their own, so they are no card."""
     gpu, vram = None, 0
     if shutil.which("nvidia-smi"):
         try:
@@ -114,10 +130,12 @@ def computer():
             for line in r.stdout.splitlines():
                 name, _, mb = line.rpartition(",")
                 if mb.strip().isdigit() and int(mb) * 2**20 > vram:
-                    gpu, vram = name.strip().removeprefix("NVIDIA ").removeprefix("GeForce "), int(mb) * 2**20
+                    gpu, vram = short_name(name.strip()), int(mb) * 2**20
         except (OSError, subprocess.TimeoutExpired):
             pass
-    if not gpu:
+    seen = [] if gpu else cards()  # NVIDIA's own tool is missing with the free driver, and does not know other cards
+    gpu, vram = max(((name, size) for name, kind, size in seen if kind == "card"), key=lambda c: c[1], default=(gpu, vram))
+    if not gpu and not seen:
         for f in glob.glob("/sys/class/drm/card*/device/mem_info_vram_total"):
             try:
                 n = int(Path(f).read_text())
@@ -158,6 +176,8 @@ def memory(pc):
     def ours(name):
         return kind == "own" and "wordkeep-models" in name or kind == "ollama" and "ollama" in name
     if not ok:
+        if not re.search("AMD|Radeon", pc.get("gpu") or ""):
+            return None  # what there is to read would be about the graphics in the processor
         try:
             now["used"] = max(int(Path(f).read_text()) for f in glob.glob("/sys/class/drm/card*/device/mem_info_vram_used"))
         except (OSError, ValueError):

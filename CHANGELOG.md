@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Pasting no longer takes the focus for a moment, which made browsers flicker and showed an "Unknown" app in the dock
+- Graphics cards are found with every driver, and AMD and Intel cards by name. Laptops with the free NVIDIA driver were taken for computers without a card, and got weaker models suggested
+- In a narrow window the right edge is no longer cut off
+- After the installation the app says that the bar needs one logout, with a button for it
 - History asks "did you mean…?" when a word sounds like one of your names and Wordkeep was not sure enough to write it. A no is never asked again
 - Updates arrive with your system's own. A quiet "Update" in the sidebar says when one is waiting
 

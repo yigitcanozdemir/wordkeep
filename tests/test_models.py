@@ -33,12 +33,45 @@ class Suggestion(unittest.TestCase):
             self.assertIn(self.pick(*pc), names)
 
 
+class Cards(unittest.TestCase):
+    def look(self, seen, smi=None):
+        """What computer() says when Vulkan and NVIDIA's own tool answer like this."""
+        with mock.patch.object(m, "cards", return_value=[(m.short_name(n), k, int(gb * GB)) for n, k, gb in seen]), mock.patch.object(m.shutil, "which", return_value=smi), \
+                mock.patch.object(m.subprocess, "run", return_value=mock.Mock(stdout=smi or "")), mock.patch.object(m.glob, "glob", return_value=[]):
+            pc = m.computer()
+        return pc["gpu"], pc["vram"] / GB
+
+    def test_a_laptop_with_the_free_driver_has_its_card(self):
+        both = [("Intel(R) Iris(R) Xe Graphics (ADL GT2)", "built in", 15), ("NVIDIA GeForce RTX 3060 Laptop GPU (NVK GA106)", "card", 6)]
+        self.assertEqual(self.look(both), ("RTX 3060 Laptop GPU", 6))
+        self.assertEqual(self.look([("AMD Radeon RX 7900 XTX (RADV NAVI31)", "card", 24)]), ("Radeon RX 7900 XTX", 24))
+        self.assertEqual(self.look([("Intel(R) Arc(TM) A770 Graphics (DG2)", "card", 16)]), ("Intel Arc A770 Graphics", 16))
+
+    def test_graphics_in_the_processor_are_no_card(self):
+        self.assertEqual(self.look([("AMD Radeon 780M Graphics (RADV PHOENIX)", "built in", 8)]), (None, 0))
+        self.assertEqual(self.look([]), (None, 0))
+
+    def test_nvidias_own_tool_is_asked_first(self):
+        self.assertEqual(self.look([("no", "card", 99)], "NVIDIA GeForce RTX 3090 Ti, 24564\n")[0], "RTX 3090 Ti")
+
+    def test_the_memory_in_use_is_not_that_of_another_chip(self):
+        with mock.patch.object(m, "_run", return_value=(False, "", "")), mock.patch.object(m, "tidy", return_value={"kind": "rules"}), \
+                mock.patch.object(m.glob, "glob", return_value=["/a"]), mock.patch.object(m.Path, "read_text", return_value="5"):
+            self.assertIsNone(m.memory({"gpu": "RTX 3060 Laptop GPU", "vram": 6 * GB}))
+            self.assertEqual(m.memory({"gpu": "Radeon RX 7900 XTX", "vram": 6 * GB})["used"], 5)
+
+    def test_a_driver_that_fails_is_no_card(self):
+        with mock.patch.object(m.subprocess, "run", return_value=mock.Mock(stdout="")):
+            self.assertEqual(m.cards(), [])
+
+
 class CardName(unittest.TestCase):
     def test_long_names_keep_whole_words(self):
         for gpu, lines in (("RTX 3090 Ti", ("RTX", "3090", "Ti")), ("RTX 4070 Ti SUPER", ("RTX", "4070", "Ti SUPER")), ("RTX 4090 Laptop GPU", ("RTX", "4090", "Laptop")),
                            ("RTX PRO 6000 Blackwell Workstation Edition", ("RTX PRO", "6000", "Blackwell")), ("RTX 2000 Ada Generation", ("RTX", "2000", "Ada")),
                            ("Tesla V100-SXM2-32GB", ("Tesla", "V100", "")), ("Quadro RTX 5000 with Max-Q Design", ("Quadro", "5000", "Max-Q")),
-                           ("GTX 1660 SUPER", ("GTX", "1660", "SUPER")), ("TITAN RTX", ("", "TITAN", "RTX")), ("AMD graphics", ("", "AMD", "graphics"))):
+                           ("GTX 1660 SUPER", ("GTX", "1660", "SUPER")), ("TITAN RTX", ("", "TITAN", "RTX")), ("AMD graphics", ("", "AMD", "graphics")),
+                           ("Radeon RX 7900 XTX", ("Radeon RX", "7900", "XTX")), ("RTX 3060 Laptop GPU", ("RTX", "3060", "Laptop"))):
             self.assertEqual(m.card_name(gpu), lines)
 
 

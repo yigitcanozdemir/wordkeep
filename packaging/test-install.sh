@@ -19,6 +19,7 @@ engine() { as "/usr/lib/wordkeep/engine/voxtype --version" | grep '^voxtype '; }
 first_settings() { as "python3 -" < /tmp/first.py; }
 reads() { as "/usr/lib/wordkeep/engine/voxtype config get output.mode" | grep paste; }
 cleanup() { [ "$(echo "So um I asked them to fix the the tests" | as /usr/lib/wordkeep/cleanup/cleanup.py)" = "So I asked them to fix the tests" ]; }
+clipboard() { [ -x /usr/lib/wordkeep/engine/clipboard/wl-copy ] && [ -x /usr/lib/wordkeep/engine/clipboard/wl-paste ] && command -v xclip && [ -x /usr/bin/wl-copy ]; }
 service() { ! systemd-analyze --user verify /usr/lib/systemd/user/wordkeep-engine.service 2>&1 | grep -i wordkeep; }
 removed() { apt-get remove -y -qq wordkeep && [ ! -e /usr/lib/wordkeep ] && [ -e ~person/.config/voxtype/config.toml ]; }
 cat > /tmp/first.py <<'PYTHON'
@@ -39,6 +40,7 @@ check "the engine starts" engine
 check "the app loads and writes its first settings" first_settings
 check "the engine reads them" reads
 check "the clean-up works without a model" cleanup
+check "the clipboard helper and what it needs" clipboard
 check "menu entry" desktop-file-validate /usr/share/applications/io.github.yigitcanozdemir.Wordkeep.desktop
 check "software centre entry" appstreamcli validate --no-net /usr/share/metainfo/io.github.yigitcanozdemir.Wordkeep.metainfo.xml
 check "service file" service

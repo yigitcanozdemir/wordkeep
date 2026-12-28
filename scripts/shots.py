@@ -242,7 +242,11 @@ def window():
         models.write_again = lambda *_: "Fotoğraflar için teşekkürler. En çok ikincisini sevdim." if WORDS == "tr" else "Thanks for the photos. The second one is my favourite, the light on the water is really nice."
         app.win.popover.get_child().write(models.LOCAL[0])
 
-    steps = [("history", lambda: app.win.look(LOOK)), ("offer", offer), ("again", again_form), ("again-done", again_done), ("names", lambda: (app.win.popover.popdown(), app.win.go("names"))), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
+    def bar_note():
+        store.bar_waits = lambda done: done(True)
+        app.win.look_for_bar()
+
+    steps = [("history", lambda: app.win.look(LOOK)), ("log-out", bar_note), ("offer", lambda: (app.win.bar_note.set_visible(False), offer())), ("again", again_form), ("again-done", again_done), ("names", lambda: (app.win.popover.popdown(), app.win.go("names"))), ("name", name_form), ("teach", teach_form), ("read", read_form), ("reading", reading), ("read-end", read_end), ("models", lambda: (app.win.popover and app.win.popover.popdown(), app.win.go("models"))),
              ("models-end", lambda: bottom()), ("models-online", lambda: tab(pages(), "online")), ("key", key_form), ("models-tidy", lambda: tab(pages(), "tidy")), ("models-tidy-end", lambda: bottom()),
              ("settings", lambda: app.win.go("settings")), ("mic", mic_form), ("mic-done", mic_done), ("settings-languages", lambda: (app.win.popover and app.win.popover.popdown(), two())), ("settings-pick", pick), ("settings-second", second), ("models-two", other), ("models-two-on", lambda: app.win.models_page.speech.choose("tr")), ("settings-writing", lambda: (app.win.go("settings"), tab(sets(), "Writing"))),
              ("settings-history", lambda: tab(sets(), "Keeping")), ("settings-app", lambda: tab(sets(), "App")), ("online-text", online_text), ("welcome", lambda: app.win.welcome(True)), ("welcome-names", welcome_names),

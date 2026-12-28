@@ -602,6 +602,38 @@ def set_overlay(on):
     s.set_strv("enabled-extensions", now + ([OVERLAY] if on else []))
 
 
+def bar_waits(done):
+    """Is the bar switched on, but not known to GNOME yet? It looks for new extensions only when the person logs in. done(yes or no)"""
+    def said(bus, result):
+        try:
+            done(not bus.call_finish(result).unpack()[0])
+        except GLib.Error:
+            done(False)  # another desktop, or no answer: nothing to ask for
+    try:
+        if not overlay_on():
+            done(False)
+            return
+        Gio.bus_get_sync(Gio.BusType.SESSION).call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "GetExtensionInfo",
+                                                   GLib.Variant("(s)", (OVERLAY,)), None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None, said)
+    except GLib.Error:
+        done(False)
+
+
+def log_out(failed):
+    """GNOME's own question about logging out, which also names apps with unsaved work."""
+    def said(bus, result):
+        try:
+            bus.call_finish(result)
+        except GLib.Error as e:
+            if "cancel" not in e.message.lower():
+                failed()
+    try:
+        Gio.bus_get_sync(Gio.BusType.SESSION).call("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager", "Logout",
+                                                   GLib.Variant("(u)", (0,)), None, Gio.DBusCallFlags.NO_AUTO_START, -1, None, said)
+    except GLib.Error:
+        failed()
+
+
 def prefs():
     try:
         return json.loads(PREFS.read_text())

@@ -265,7 +265,8 @@ class Window(Adw.ApplicationWindow):
         self.sounds = {f.name for f in keep.FOLDER.glob("*.flac")}
         self.packed = False  # days older than a week are read a moment later
         self.nav = {}
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=140, vexpand=True, hexpand=True)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=140, vexpand=True, hexpand=True,
+                               hhomogeneous=False)  # a page that is not shown never makes a narrow window too wide
         self.tile = Tile(self)
         self.stack.add_named(self.history_page(), "history")
         self.stack.add_named(self.names_page(), "names")
@@ -284,7 +285,10 @@ class Window(Adw.ApplicationWindow):
         self.small_nav = box(*(self.nav_button(k, tr(t), i, short=True) for k, t, i in self.PAGES), gap=4, visible=False)
         self.small_online = box(Icon("globe", 18), label(tr("Online"), "small"), gap=5, classes=("sub",), margin_end=8, visible=False, valign=Gtk.Align.CENTER)
         bar = box(self.small_nav, box(hexpand=True), self.small_online, Gtk.WindowControls(side=Gtk.PackType.END), margin_start=12, margin_end=10, margin_top=8)
-        sheet = box(Gtk.WindowHandle(child=bar), self.stack, vertical=True, hexpand=True, overflow=Gtk.Overflow.HIDDEN, classes=("sheet",))
+        self.bar_note = box(Icon("bar", 22), label(tr("Log out once, and a small bar shows when Wordkeep is listening"), wrap=True, hexpand=True),
+                            button(tr("Log out"), lambda: store.log_out(lambda: self.say(tr("Log out from the menu of your system"))), "btn"),
+                            gap=14, margin_start=28, margin_end=28, margin_top=6, margin_bottom=6, visible=False)
+        sheet = box(Gtk.WindowHandle(child=bar), self.bar_note, self.stack, vertical=True, hexpand=True, overflow=Gtk.Overflow.HIDDEN, classes=("sheet",))
         self.side = self.sidebar()
         self.toasts = Adw.ToastOverlay(child=box(self.side, sheet))
         self.set_content(self.toasts)
@@ -314,6 +318,7 @@ class Window(Adw.ApplicationWindow):
         if start.needed():
             self.welcome(True)
         else:
+            self.look_for_bar()
             models.background(lambda: (keep.tidy_up(), ""), lambda ok, _why: None if ok else self.say(tr("Old recordings could not be deleted")))
             models.catch_up(lambda ok, why: None if ok else self.say(why))
             m = tidy.wanted()
@@ -356,9 +361,17 @@ class Window(Adw.ApplicationWindow):
     def welcome(self, on):
         self.new_here = on
         self.fold(self.narrow)
+        self.look_for_bar()
         if on:
             self.stack.set_visible_child_name("welcome")
             self.welcome_page.open()
+
+    def look_for_bar(self):
+        """A line above every page until GNOME knows the bar, which takes one login after the installation."""
+        if self.new_here:
+            self.bar_note.set_visible(False)
+        else:
+            store.bar_waits(lambda yes: self.bar_note.set_visible(yes and not self.new_here))
 
     def nav_button(self, key, text, icon, short=False):
         inside = box(Icon(icon, 21), gap=12)
@@ -993,7 +1006,7 @@ class Window(Adw.ApplicationWindow):
         limit = c.get("audio", {}).get("max_duration_secs", 60)
         row("clock", "Longest dictation", "It stops by itself after this",
             choose([(300, "5 minutes"), (900, "15 minutes"), (1800, "30 minutes"), (3600, "1 hour")], limit, put("audio.max_duration_secs")))
-        row("bar", "Show the bar while I talk", "At the bottom of the screen, over any app", switch(store.overlay_on(), store.set_overlay))
+        row("bar", "Show the bar while I talk", "At the bottom of the screen, over any app", switch(store.overlay_on(), lambda on: (store.set_overlay(on), self.look_for_bar())))
 
         head("Languages")
         if shown[0]:
