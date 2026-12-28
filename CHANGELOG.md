@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.2 (2026-12-28)
 
 - Dictations that follow each other start faster: on a graphics card Cohere stays loaded for five minutes after you last talk, then frees the memory
 - Less work for laptops: text is tidied sooner, the bar draws itself less often, and the speech model keeps loading quickly after you played a game
@@ -10,7 +10,7 @@
 - In a narrow window the right edge is no longer cut off
 - After the installation the app says that the bar needs one logout, with a button for it
 - History asks "did you mean…?" when a word sounds like one of your names and Wordkeep was not sure enough to write it. A no is never asked again
-- Updates arrive with your system's own. A quiet "Update" in the sidebar says when one is waiting
+- From the first stable version on, updates arrive with your system's own. A quiet "Update" in the sidebar says when one is waiting
 
 ## 0.1.0-beta.1 (2026-12-28)
 
