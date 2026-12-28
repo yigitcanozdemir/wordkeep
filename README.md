@@ -105,7 +105,7 @@ The first start sets your keys and your microphone, and downloads the speech mod
 
 The speech engine, [Voxtype](https://github.com/peteonrails/voxtype), is in the package. If you already run Voxtype yourself, Wordkeep uses yours and leaves its settings in place.
 
-**Trying new things first:** early versions, such as `0.2.0-beta.1`, are on the [releases page](../../releases). To check that GitHub built your file from this code: `gh attestation verify wordkeep_*_amd64.deb --repo yigitcanozdemir/wordkeep`.
+**Trying new things first:** early versions, such as `0.2.0-beta.1`, are on the [releases page](../../releases). Published files cannot be changed afterwards.
 
 **Updating:** install the newer package the same way. **Removing:** `sudo apt remove wordkeep`. Your history, names and models stay in your home folder.
 

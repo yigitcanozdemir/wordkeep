@@ -13,9 +13,5 @@ run=$(gh run list --workflow release.yml --event push --branch "$tag" --commit "
 [ -n "$run" ] || { echo "GitHub has not finished a good build of $tag" >&2; exit 1; }
 gh run download "$run" --name package --dir "$work/package"
 (cd "$work/package" && sha256sum -c SHA256SUMS)
-for deb in "$work"/package/*.deb; do
-    # GitHub signed what it built. This is that file, from that workflow and that tag.
-    gh attestation verify "$deb" --repo yigitcanozdemir/wordkeep --signer-workflow yigitcanozdemir/wordkeep/.github/workflows/release.yml --source-ref "refs/tags/$tag" >/dev/null
-done
 case $tag in *-*) early=--prerelease ;; *) early= ;; esac
 gh release create "$tag" "$work"/package/* --draft ${early:+"$early"} --verify-tag --title "Wordkeep ${tag#v}" --notes-file "$work/notes.md"

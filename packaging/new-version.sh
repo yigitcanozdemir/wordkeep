@@ -13,10 +13,25 @@ old=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' app/store.py)
 # 0.2.0~beta.1 comes before 0.2.0 for apt and the software centre. With a dash it would come after.
 system=$(echo "$version" | tr - '~')
 dpkg --compare-versions "$system" gt "$(echo "$old" | tr - '~')" || fail "$version is not newer than $old"
-grep -qx '## Unreleased' CHANGELOG.md || fail 'CHANGELOG.md has no "## Unreleased" with what changed'
+notes=$(mktemp)
+trap 'rm -f "${notes:?}"' EXIT
+# What is under "Unreleased" gets the number. A stable version also takes in the notes of its own early versions.
+awk -v v="$version" -v today="$today" '
+    /^## / {
+        early = index(v, "-") == 0 && index($2, v "-") == 1
+        if ($0 == "## Unreleased" || early) {
+            mine = 1
+            if (!done++) print "## " v " (" today ")"; else getline
+            next
+        }
+        mine = 0
+    }
+    mine && NF { text = 1 }
+    { print }
+    END { exit !text }' CHANGELOG.md > "$notes" || fail 'CHANGELOG.md has nothing under "## Unreleased"'
 kind=stable
 [ "$system" = "$version" ] || kind=development
 sed -i "s/^VERSION = .*/VERSION = \"$version\"/" app/store.py
-sed -i "s/^## Unreleased\$/## $version ($today)/" CHANGELOG.md
+cat "$notes" > CHANGELOG.md
 sed -i "s|^  <releases>\$|&\n    <release version=\"$system\" type=\"$kind\" date=\"$today\"/>|" "$info"
 packaging/release-notes.sh "v$version"

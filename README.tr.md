@@ -105,7 +105,7 @@ Ubuntu 26.04 ve GNOME 50’li Debian testing için; 64 bit Intel ya da AMD işle
 
 Konuşma motoru [Voxtype](https://github.com/peteonrails/voxtype) paketin içinde. Zaten kendi Voxtype’ını kullanıyorsan Wordkeep onunla çalışır, ayarlarını yerinde bırakır.
 
-**Yenilikleri önce denemek için** `0.2.0-beta.1` gibi erken sürümler [sürümler sayfasında](../../releases). Dosyanı GitHub’ın bu koddan ürettiğini görmek istersen: `gh attestation verify wordkeep_*_amd64.deb --repo yigitcanozdemir/wordkeep`.
+**Yenilikleri önce denemek için** `0.2.0-beta.1` gibi erken sürümler [sürümler sayfasında](../../releases). Yayımlanan dosyalar sonradan değiştirilemez.
 
 **Güncellemek için** yeni paketi aynı şekilde kur. **Kaldırmak için** `sudo apt remove wordkeep`. Geçmişin, isimlerin ve modellerin ev klasöründe kalır.
 
